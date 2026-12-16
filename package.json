@@ -1,0 +1,14 @@
+{
+  "name": "bba-darkstore-operations",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/server.ts",
+    "start": "bun src/server.ts",
+    "test": "bun test tests",
+    "check": "bun test tests",
+    "reset:demo": "bun src/seed.ts --reset"
+  },
+  "engines": { "bun": ">=1.2.0" }
+}
