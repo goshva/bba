@@ -7,8 +7,9 @@
     "dev": "bun --watch src/server.ts",
     "start": "bun src/server.ts",
     "test": "bun test tests",
-    "check": "bun test tests",
-    "reset:demo": "bun src/seed.ts --reset"
+    "check": "bun test tests"
   },
-  "engines": { "bun": ">=1.2.0" }
+  "engines": {
+    "bun": ">=1.2.0"
+  }
 }

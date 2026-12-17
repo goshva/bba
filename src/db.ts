@@ -15,6 +15,15 @@ export function openDatabase(filename = process.env.BBA_DB_PATH || DEFAULT_DB): 
 export function migrate(db: Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS geoheat_cache(
+      id INTEGER PRIMARY KEY CHECK(id=1), snapshot TEXT NOT NULL CHECK(json_valid(snapshot))
+    );
+    CREATE TABLE IF NOT EXISTS source_audit(
+      id INTEGER PRIMARY KEY CHECK(id=1), report TEXT NOT NULL CHECK(json_valid(report))
+    );
+    CREATE TABLE IF NOT EXISTS spatial_audit(
+      id INTEGER PRIMARY KEY CHECK(id=1), report TEXT NOT NULL CHECK(json_valid(report))
+    );
     CREATE TABLE IF NOT EXISTS shops(
       shop_no TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('target','benchmark'))
     );

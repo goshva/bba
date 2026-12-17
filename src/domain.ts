@@ -122,7 +122,7 @@ export function diagnostics(db:Database, shop:string,date:string) {
   }
   const missingSlots=slots.filter(s=>!rows.some(x=>x.slotId===s.id)).length;
   if(missingSlots) alertRows.unshift({severity:'info',title:'Неполное покрытие слотов',detail:`Нет данных для ${missingSlots} слотов`});
-  if(dailyFacts.length===0) alertRows.push({severity:'info',title:'Нет импортированных дневных фактов',detail:'Используются только сценарные данные; загрузите DDS CSV / darkStore JSON'});
+  if(!dailyFacts.some(f=>f.provenance!=='DEMO_SYNTHETIC')) alertRows.push({severity:'info',title:'Нет импортированных дневных фактов',detail:'Используются только сценарные данные; загрузите DDS CSV / darkStore JSON'});
   const provenance=actualCount===rows.length&&rows.length>0?'OPERATOR_IMPORT':actualCount>0?'MIXED_UNVERIFIED':rows.some(x=>x.provenance==='SCENARIO_EDITED')?'SCENARIO_EDITED':'DEMO_SYNTHETIC';
   return {shopNo:shop,date,slots,zones,rows,bySlot,byZone,total,attendancePct:percent(total.couriersActual,total.couriersPlanned),
     onTimePct:percent(total.ordersOnTime,total.ordersDelivered),provenance,dailyFacts,alerts:alertRows,
@@ -136,32 +136,34 @@ export function diagnostics(db:Database, shop:string,date:string) {
 
 export function readDaily(db:Database,shop:string,date:string) {
   const rows=db.query(`SELECT shop_no AS shopNo,date,metric,value,unit,provenance,semantics_status AS semanticsStatus,
-    source_ref AS sourceRef,imported_at AS importedAt FROM daily_observations WHERE shop_no=? AND date=? ORDER BY imported_at DESC`).all(shop,date) as Array<Record<string,unknown>>;
+    source_ref AS sourceRef,imported_at AS importedAt FROM daily_observations WHERE shop_no=? AND date=? ORDER BY CASE provenance WHEN 'SUPERSET_3035' THEN 0 WHEN 'DEMO_SYNTHETIC' THEN 2 ELSE 1 END, imported_at DESC`).all(shop,date) as Array<Record<string,unknown>>;
   const seen=new Set<string>();
   return rows.filter(x=>{const key=String(x.metric);if(seen.has(key))return false;seen.add(key);return true;});
 }
 
-export function benchmarkComparison(db:Database, target:string,date:string) {
-  assertShop(db,target);if(!isDate(date)) throw new DomainError('INVALID_DATE','Некорректная дата');
-  const shops=listShops(db) as Array<{shopNo:string;title:string;kind:string}>;
-  const samples=shops.map(s=>{
-    const daily=readDaily(db,s.shopNo,date);
-    const delivered=daily.find(x=>x.metric==='qty_orders_delivered');
-    const outside=daily.find(x=>x.metric==='share_not_in_slot_all');
-    return {shopNo:s.shopNo,kind:s.kind,title:s.title,delivered:delivered?.value??null,
-      deliveredOrigin:delivered?.provenance??null,deliveredSemantics:delivered?.semanticsStatus??null,
-      outsideSlotPct:outside?.value??null,outsideOrigin:outside?.provenance??null};
-  });
-  const targetRow=samples.find(s=>s.shopNo===target)!;
-  const benchmarkRows=samples.filter(s=>s.kind==='benchmark'&&s.shopNo!==target);
-  const comparable=benchmarkRows.filter(s=>s.delivered!==null&&s.deliveredOrigin===targetRow.deliveredOrigin&&s.deliveredSemantics===targetRow.deliveredSemantics);
-  const comparableActual=comparable.filter(s=>s.deliveredOrigin!=='DEMO_SYNTHETIC');
-  const baseline = comparable.length===4 && targetRow.delivered!==null;
-  const avg=baseline?Math.round(comparable.reduce((a,b)=>a+Number(b.delivered),0)/4):null;
-  return {date,target,rows:samples,baselineReady:baseline,baselineProvenance:targetRow.deliveredOrigin,
-    benchmarkAverage:avg,differencePct:baseline&&avg?Math.round((Number(targetRow.delivered)-avg)/avg*1000)/10:null,
-    verifiedRealComparison:baseline&&comparableActual.length===4&&targetRow.deliveredOrigin!=='DEMO_SYNTHETIC'&&targetRow.deliveredSemantics==='CONFIRMED',
-    note:baseline?'Сопоставимость по дате, происхождению и статусу семантики. Демоданные не являются реальными фактами.':'Для сопоставления нужны одинаковые дата, происхождение и семантика метрики по всем 5 ДС.'};
+export function supersetDaily(db:Database,shop:string,date:string){
+  assertShop(db,shop);
+  if(!isDate(date)) throw new DomainError('INVALID_DATE','Некорректная дата');
+  const dailyFacts=readDaily(db,shop,date).filter(row=>row.provenance==='SUPERSET_3035');
+  return {shopNo:shop,date,dailyFacts};
+}
+
+export function benchmarkComparison(db:Database,target:string,date:string){
+  assertShop(db,target);
+  if(!isDate(date)) throw new DomainError('INVALID_DATE','Некорректная дата');
+  const rows=db.query(`SELECT s.shop_no AS shopNo,s.kind,s.title,d.value AS delivered,
+    d.provenance AS deliveredOrigin,d.semantics_status AS deliveredSemantics
+    FROM shops s JOIN daily_observations d ON d.shop_no=s.shop_no
+    WHERE d.date=? AND d.metric='qty_orders_delivered' AND d.provenance='SUPERSET_3035'
+    AND d.source_ref='superset:3035' ORDER BY s.kind DESC,s.shop_no`).all(date) as
+    Array<{shopNo:string,kind:string,delivered:number,deliveredOrigin:string,deliveredSemantics:string}>;
+  const selected=rows.find(r=>r.shopNo===target);
+  const others=rows.filter(r=>r.kind==='benchmark' && r.shopNo!==target && r.deliveredSemantics===selected?.deliveredSemantics);
+  const baselineReady=!!selected && others.length===4;
+  const benchmarkAverage=baselineReady?Math.round(others.reduce((sum,r)=>sum+r.delivered,0)/4):null;
+  return {date,target,rows,baselineReady,benchmarkAverage,baselineProvenance:selected?.deliveredOrigin??null,
+    differencePct:selected && benchmarkAverage?(selected.delivered/benchmarkAverage-1)*100:null,
+    verifiedRealComparison:baselineReady && selected?.deliveredSemantics==='CONFIRMED'};
 }
 
 function recordImport(db:Database,kind:string,source:string,digest:string,items:Array<{shopNo:string;date:string;metric:string;value:number;unit:string;semantics:string}>) {

@@ -7,6 +7,9 @@
   <title>BBA · DarkStore Operations</title>
   <link rel="stylesheet" href="/style.css"/>
   <script src="/app.js" defer></script>
+  <script src="/geoheat.js" defer></script>
+  <script src="/audit.js" defer></script>
+  <script src="/grid.js" defer></script>
 </head>
 <body>
   <div class="layout">
@@ -15,65 +18,82 @@
       <div class="section-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
       <nav class="nav">
         <button class="nav-item active" data-view="overview"><span>▤</span> Диагностика</button>
-        <button class="nav-item" data-view="zones"><span>⬡</span> Микрозоны</button>
-        <button class="nav-item" data-view="slots"><span>◷</span> Выход по слотам</button>
         <button class="nav-item" data-view="benchmarks"><span>▥</span> Эталоны</button>
+        <button class="nav-item" data-view="geoheat" aria-label="Карта Geoheat"><span>◎</span> Карта Geoheat</button>
+        <button class="nav-item" data-view="grid" aria-label="Карта спроса"><span>▦</span> Карта спроса</button>
         <button class="nav-item" data-view="imports"><span>↥</span> Источники данных</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="source-tag">● ЛОКАЛЬНЫЙ РЕЖИМ</div>
-        <p>SQLite хранит изменения.<br/>Superset не подключён.</p>
+        <p>SQLite хранит изменения.<br/>При запуске догружаются факты за вчера.</p>
         <span class="version">BBA PROTOTYPE / 0.1</span>
       </div>
     </aside>
     <main class="main">
       <header class="topbar">
         <div class="breadcrumbs">Платформа <span>/</span> DarkStore <span>/</span> <b id="current-section">Диагностика</b></div>
-        <div class="top-right"><span class="pill demo">● DEMO / синтетика</span><span class="pill">Bun + SQLite</span></div>
+        <div class="top-right"><button class="pill" id="superset" data-goto="imports" aria-live="polite">Superset · не проверен</button></div>
       </header>
       <div class="content">
         <section class="page-head">
-          <div><p class="eyebrow">BBA / CONTROL CENTER</p><h1 id="page-title">Операционная диагностика</h1><p id="page-description">План, выход курьеров и качество доставки по микрозонам.</p></div>
-          <div class="filters"><label>Даркстор <select id="shop-select"></select></label><label>Дата <input id="date-input" type="date" /></label><button class="btn primary" id="reload">↻ Обновить</button></div>
+          <div><p class="eyebrow">BBA / CONTROL CENTER</p><h1 id="page-title">Операционная диагностика</h1><p id="page-description">Дневные показатели из Superset 3035.</p></div>
+          <div class="filters"><label>Точка <select id="shop-select"></select></label><label>Дата <input id="date-input" type="date" /></label><button class="btn primary" id="reload">↻ Обновить</button></div>
         </section>
-        <section class="notice" id="global-notice"><strong>Демонстрационные данные</strong><span>Числа, смены и контуры зон синтетические. Импортированные реальные факты показаны отдельно и не смешиваются с демонстрационными расчётами.</span></section>
+
         <section id="view-overview" class="view visible">
-          <div class="kpis" id="kpis"></div>
-          <div class="grid-two">
-            <article class="card map-card"><div class="card-header"><div><div class="card-kicker">МОДЕЛЬ ЗОН</div><h2>Карта микрозон</h2></div><button class="link" data-goto="zones">Настроить зоны →</button></div><div id="overview-map" class="map-box"></div><p class="hint">Схематические контуры. Нажмите на зону для детализации.</p></article>
-            <article class="card"><div class="card-header"><div><div class="card-kicker">КОНТРОЛЬ ОПЕРАЦИЙ</div><h2>Сигналы диагностики</h2></div><span class="indicator" id="alerts-count"></span></div><div id="alerts"></div></article>
-          </div>
-          <article class="card"><div class="card-header"><div><div class="card-kicker">ПОЧАСОВОЙ МОНИТОРИНГ</div><h2>Нагрузка и выход по временным слотам</h2></div><button class="link" data-goto="slots">Все слоты →</button></div><div id="overview-slot-bars"></div></article>
-          <article class="card"><div class="card-header"><div><div class="card-kicker">ФАКТЫ ИЗ ИСТОЧНИКОВ</div><h2>Импортированные дневные метрики</h2></div><button class="link" data-goto="imports">Загрузить данные →</button></div><div id="daily-facts" class="facts-grid"></div></article>
-        </section>
-        <section id="view-zones" class="view">
-          <div class="grid-two zones-layout">
-            <article class="card"><div class="card-header"><div><div class="card-kicker">SCHEMATIC / НЕ GIS</div><h2>Контуры зон</h2></div><button class="btn subtle" id="toggle-edit">✎ Редактировать</button></div><div id="editor-map" class="map-box editor"></div><p class="hint" id="zone-help">Нажмите на микрозону, чтобы увидеть показатели. Контуры — демонстрационная схема, а не реальные географические границы.</p></article>
-            <article class="card"><div class="card-header"><div><div class="card-kicker">ВЫБРАННАЯ ЗОНА</div><h2 id="selected-zone-title">—</h2></div><span class="indicator">SQLite</span></div><div id="zone-detail"></div><div class="zone-form"><label>Название зоны <input id="zone-name" maxlength="48" /></label><button class="btn primary" id="save-zone">Сохранить зону</button></div></article>
-          </div>
-          <article class="card"><div class="card-header"><h2>Сравнение микрозон</h2></div><div id="zone-comparison" class="table-wrap"></div></article>
-        </section>
-        <section id="view-slots" class="view">
-          <div class="card intro"><strong>Выход по слотам ≠ своевременность доставки</strong><span>Выход: фактически вышедшие / запланированные курьеры. Доставка в слот: заказы вовремя / доставленные заказы. Для реального расчёта нужны отдельные исходные данные.</span></div>
-          <article class="card"><div class="card-header"><div><div class="card-kicker">SHIFT / ATTENDANCE / DELIVERY</div><h2>Матрица курьерских слотов</h2></div><span class="indicator">7 интервалов</span></div><div id="slot-table" class="table-wrap"></div></article>
-          <div class="grid-two"><article class="card"><div class="card-header"><h2>Корректировка сценария</h2></div><form id="slot-form" class="form-grid"><label>Зона <select name="zoneId" id="slot-zone"></select></label><label>Слот <select name="slotId" id="slot-select"></select></label><label>Курьеров план <input name="couriersPlanned" min="0" type="number" required /></label><label>Курьеров вышло <input name="couriersActual" min="0" type="number" required /></label><label>Заказов план <input name="ordersPlanned" min="0" type="number" required /></label><label>Доставлено <input name="ordersDelivered" min="0" type="number" required /></label><label>Доставлено вовремя <input name="ordersOnTime" min="0" type="number" required /></label><button type="submit" class="btn primary">Сохранить сценарий</button></form><p class="hint">Ручное изменение помечается SCENARIO_EDITED и не считается фактом из Superset.</p></article>
-          <article class="card"><div class="card-header"><h2>Объяснение показателей</h2></div><div class="explanation"><p><b>Курьеры план / факт</b> — численность по выбранному интервалу (не уникальные люди за весь день).</p><p><b>Заказы</b> — доставленные в выбранный слот.</p><p><b>Вовремя</b> — отдельный факт прибытия к обещанному времени. Показатель <code>share_not_in_slot_all</code> из darkStore нельзя без проверки считать его эквивалентом.</p><p><b>Дефицит</b> — демонстрационная оценка при вместимости 18 заказов на курьера за интервал, а не утверждённый норматив.</p></div></article></div>
+          <article class="card" id="daily-panel" hidden>
+            <div class="card-header"><h2 id="daily-title"></h2><button class="link" data-goto="imports">Superset 3035 →</button></div>
+            <div id="daily-facts" class="facts-grid"></div>
+          </article>
         </section>
         <section id="view-benchmarks" class="view">
-          <div class="card intro"><strong>Четыре эталона DDS: 6028, 8958, 8471, 9493</strong><span>Исторический preflight не доказывает актуальную готовность всех источников. Реальные сравнения допустимы только при совпадении даты, происхождения и семантики метрик. Значения DEMO_SYNTHETIC — иллюстрация интерфейса.</span></div>
-          <div id="benchmark-summary"></div><div id="bench-cards" class="bench-grid"></div>
+          <button class="link" data-goto="geoheat">Открыть точки на карте Geoheat →</button>
+          <div id="bench-cards" class="bench-grid"></div>
         </section>
-        <section id="view-imports" class="view">
-          <div class="card intro"><strong>Импорт без доступа к Superset</strong><span>BBA принимает JSON-снимки от darkStore, канонические CSV от DDS и CSV курьерских слотов. Исходные репозитории не изменяются; запросы к Superset не выполняются.</span></div>
-          <article class="card"><div class="card-header"><div><div class="card-kicker">DATA CONNECTIONS</div><h2>Подключение локального файла</h2></div><span class="indicator">без сети</span></div>
-            <div class="import-grid">
-              <div><label class="field-title">Формат файла <select id="import-type"><option value="darkstore">darkStore · snapshot JSON</option><option value="dds">DDS · canonical daily CSV</option><option value="slots">Курьеры · CSV по слотам</option></select></label><label class="dropzone"><span>↥</span><strong>Выберите файл</strong><small id="file-name">JSON / CSV, до 5 МБ</small><input type="file" id="import-file" accept=".json,.csv,.txt" /></label><button class="btn primary full" id="run-import">Импортировать в SQLite</button></div>
-              <div><div class="card-kicker">КОНТРАКТЫ</div><div id="import-example" class="import-info"></div><pre id="import-response" class="response">Файл ещё не выбран</pre></div>
+        <section id="view-geoheat" class="view">
+          <article class="card">
+            <div class="card-header">
+              <div><h2 id="geo-title">Точки продаж</h2><p id="geo-state" class="hint" role="status"></p></div>
+              <button id="geo-refresh" class="btn subtle">↻ Обновить Geoheat</button>
+            </div>
+            <div class="geo-layout">
+              <div>
+                <div id="geo-layers"></div>
+                <div id="geo-map"></div>
+                <p id="geo-detail" class="hint"></p>
+              </div>
+              <div id="geo-list"></div>
             </div>
           </article>
-          <article class="card"><div class="card-header"><h2>Что уже переиспользовано</h2></div><div class="source-grid"><div><b>DDS</b><span>Каноническая метрика, CSV-контракт, реестр четырёх эталонов, gating семантики.</span></div><div><b>darkStore</b><span>Формат Superset snapshot: выполненные/отмены/чек/выручка/доля вне слота.</span></div><div><b>DSA</b><span>Подход discovery → extraction → canonical → diagnostics; сейчас только локальный импорт.</span></div></div></article>
         </section>
-        <footer>Локальный BBA · Bun / SQLite · Данные демонстрационные, если не помечены импортом · <span id="status">Инициализация…</span></footer>
+        <section id="view-grid" class="view">
+          <div id="grid-body"></div>
+        </section>
+        <section id="view-imports" class="view">
+          <article class="card" id="spatial">
+            <div class="card-header">
+              <div><div class="card-kicker">BBA-04.1 · GEOHEAT / SUPERSET</div><h2>Заказы внутри полигона</h2></div>
+              <button type="button" class="btn primary" id="spatial-run">Проверить полигоны</button>
+            </div>
+            <p class="hint" role="status" id="spatial-status"></p>
+            <div id="spatial-result"></div>
+          </article>
+          <article class="card" id="audit">
+            <div class="card-header">
+              <div><div class="card-kicker">BBA-04 · SUPERSET / GEOHEAT</div><h2>Матрица доступности данных</h2></div>
+              <button type="button" class="btn primary" id="audit-run">Проверить источники</button>
+            </div>
+            <p class="hint" id="audit-status" role="status"></p>
+            <div id="audit-report"></div>
+          </article>
+          <article class="card">
+            <div class="card-header"><h2>Superset · 3035</h2><button class="btn subtle" id="check-superset">Проверить связь</button></div>
+            <p class="hint">Проверка читает метаданные и до пяти итогов за вчера по Москве. Данные в SQLite не меняются. Результат хранится в кеше одну минуту.</p>
+            <p id="superset-details" aria-live="polite"></p>
+          </article>
+
+        </section>
+        <footer>Локальный BBA · Bun / SQLite · Superset 3035 · Geoheat</footer>
       </div>
     </main>
   </div>

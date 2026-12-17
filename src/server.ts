@@ -1,12 +1,19 @@
 import { resolve, extname } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { openDatabase } from './db';
-import { seedDemo } from './seed';
-import { DomainError, listShops, listZones, saveZone, diagnostics, benchmarkComparison, saveSlotFact, importDarkStore, importDdsCsv, importSlotCsv } from './domain';
+import { prepareShops } from './seed';
+import { syncYesterday } from './daily';
+import {runAudit,readAudit} from './audit';
+import {runSpatial,readSpatial} from './spatial';
+import {readGrid,grid,summary} from './grid';
+import {propose} from './microzones';
+import {operations} from './operations';
+import { readGeoheat, refreshGeoheat } from './geoheat';
+import { checkSuperset, yesterday } from './superset';
+import { DomainError, listShops, supersetDaily, benchmarkComparison, importDarkStore, importDdsCsv, importSlotCsv } from './domain';
 
 const db = openDatabase();
-const total = (db.query('SELECT COUNT(*) AS n FROM shops').get() as {n:number}).n;
-if(total===0) seedDemo(db);
+prepareShops(db);
 
 const WEB_ROOT=resolve(import.meta.dir,'../public');
 const contentTypes:Record<string,string>={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml'};
@@ -28,6 +35,30 @@ async function body(req:Request):Promise<any>{
 }
 function asText(v:any){if(!v || typeof v.text!=='string')throw new DomainError('INVALID_INPUT','Нужно поле text со строкой');return v.text;}
 
+type Check = Awaited<ReturnType<typeof checkSuperset>> & {checkedAt:number,partial?:boolean};
+let startup:Promise<Awaited<ReturnType<typeof syncYesterday>> | null> | undefined;
+let lastCheck: Check | null=null;
+let checking: Promise<Check> | undefined;
+let geoRefresh: ReturnType<typeof refreshGeoheat> | undefined;
+let geoTime=0;
+let auditTask:ReturnType<typeof runAudit>|undefined;
+let auditStarted=0;
+let spatialTask:ReturnType<typeof runSpatial>|undefined;
+let spatialStarted=0;
+function refreshMaps(){
+  if(!geoRefresh || Date.now()-geoTime>60000){
+    geoTime=Date.now();
+    geoRefresh=refreshGeoheat(db);
+  }
+  return geoRefresh;
+}
+async function connection() {
+  if(lastCheck && !lastCheck.partial && Date.now()-lastCheck.checkedAt<60000) return lastCheck;
+  checking ??= checkSuperset().then(result=>lastCheck={...result,checkedAt:Date.now()})
+    .finally(()=>{checking=undefined});
+  return checking;
+}
+
 export async function app(req:Request):Promise<Response>{
   const url=new URL(req.url);
   const pathname=url.pathname;
@@ -39,19 +70,51 @@ export async function app(req:Request):Promise<Response>{
         if(req.headers.get('sec-fetch-site')==='cross-site') throw new DomainError('CROSS_SITE_DENIED','Cross-site запрос отклонён',403);
         if(req.headers.get('content-type')?.split(';')[0] !== 'application/json') throw new DomainError('JSON_REQUIRED','Нужен application/json',415);
       }
-      if(req.method==='GET' && pathname==='/api/health')return json({ok:true,status:'ok',runtime:'bun',storage:'sqlite',liveSuperset:false});
+      if(req.method==='GET' && pathname==='/api/startup')return json({ok:true,sync:await startup,day:yesterday()});
+      if(pathname==='/api/audit' && req.method==='GET')return json({ok:true,report:readAudit(db)});
+      if(pathname==='/api/spatial' && req.method==='GET')return json({ok:true,report:readSpatial(db)});
+      if(pathname==='/api/grid' && req.method==='GET'){
+        const run=readGrid(db);
+        if(!run)return json({ok:true,grid:null});
+        const spatial=readSpatial(db);
+        const comparison=spatial?.day===run.day?spatial.rows.find((row:{id:string})=>row.id==='7745'):null;
+        const superset=comparison?.online===run.samples.total?.online?comparison?.delivered:null;
+        const plan=propose(run);
+        return json({ok:true,grid:{...run,areas:grid(run.center),summary:summary(run),superset,plan,
+          operations:plan?operations(db,run,plan):null}});
+      }
+      if(pathname==='/api/spatial' && req.method==='POST'){
+        if(!spatialTask || Date.now()-spatialStarted>120000){
+          spatialStarted=Date.now();
+          spatialTask=runSpatial(db);
+        }
+        return json({ok:true,report:await spatialTask});
+      }
+      if(pathname==='/api/audit' && req.method==='POST'){
+        if(!auditTask || Date.now()-auditStarted>120000){
+          auditStarted=Date.now();
+          auditTask=runAudit(db);
+        }
+        return json({ok:true,report:await auditTask});
+      }
+      if(req.method==='GET' && pathname==='/api/health')return json({ok:true,status:'ok',runtime:'bun',storage:'sqlite',liveSuperset:!!lastCheck?.ok && Date.now()-lastCheck.checkedAt<60000});
+      if(pathname==='/api/superset' && ['GET','POST'].includes(req.method)){
+        return json({ok:true,connection:req.method==='POST'?await connection():lastCheck});
+      }
+      if(pathname==='/api/geoheat' && ['GET','POST'].includes(req.method)){
+        const check=req.method==='POST'?await refreshMaps():undefined;
+        return json({ok:true,check,snapshot:readGeoheat(db)});
+      }
       if(req.method==='GET' && pathname==='/api/shops')return json({ok:true,shops:listShops(db)});
       if(req.method==='GET' && pathname==='/api/diagnostics'){
-        const shop=url.searchParams.get('shop')??'7745', date=url.searchParams.get('date')??new Date(Date.now()-86400_000).toISOString().slice(0,10);
-        return json({ok:true,data:diagnostics(db,shop,date)});
+        const shop=url.searchParams.get('shop')??'7745', date=url.searchParams.get('date')??yesterday();
+        return json({ok:true,data:supersetDaily(db,shop,date)});
       }
       if(req.method==='GET' && pathname==='/api/benchmarks'){
-        const shop=url.searchParams.get('shop')??'7745', date=url.searchParams.get('date')??new Date(Date.now()-86400_000).toISOString().slice(0,10);
+        const shop=url.searchParams.get('shop')??'7745', date=url.searchParams.get('date')??yesterday();
         return json({ok:true,data:benchmarkComparison(db,shop,date)});
       }
-      if(req.method==='GET' && pathname==='/api/zones')return json({ok:true,zones:listZones(db,url.searchParams.get('shop')??'7745')});
-      if(req.method==='PUT' && pathname==='/api/zone')return json({ok:true,zone:saveZone(db,await body(req))});
-      if(req.method==='PUT' && pathname==='/api/slot')return json({ok:true,result:saveSlotFact(db,await body(req))});
+      if(req.method==='GET' && pathname==='/api/zones')return json({ok:true,zones:[]});
       if(req.method==='POST' && pathname==='/api/import/darkstore'){
         const v=await body(req);return json({ok:true,result:importDarkStore(db,asText(v),v.source??'darkStore/snapshot.json')});
       }
@@ -65,7 +128,7 @@ export async function app(req:Request):Promise<Response>{
     }
     if(req.method!=='GET')return json({ok:false,code:'METHOD_NOT_ALLOWED'},405);
     const path=pathname==='/'?'index.html':pathname.replace(/^\//,'');
-    if(!['index.html','app.js','style.css'].includes(path))return new Response('Not found',{status:404});
+    if(!['index.html','app.js','geoheat.js','audit.js','grid.js','style.css'].includes(path))return new Response('Not found',{status:404});
     const bytes=await readFile(resolve(WEB_ROOT,path));
     return new Response(bytes,{headers:{...headers,'Content-Type':contentTypes[extname(path)]??'application/octet-stream'}});
   }catch(e){return fail(e)}
@@ -73,6 +136,10 @@ export async function app(req:Request):Promise<Response>{
 
 if(import.meta.main){
   if(!Number.isSafeInteger(PORT)||PORT<1||PORT>65535)throw new Error('PORT invalid');
-  Bun.serve({hostname:HOST,port:PORT,fetch:app});
-  console.log(`[BBA] http://${HOST}:${PORT} | bun:sqlite | LOCAL ONLY | DEMO data explicitly tagged`);
+  Bun.serve({hostname:HOST,port:PORT,fetch:app,idleTimeout:90});
+  startup=syncYesterday(db).then(sync=>{
+    if(sync.report) lastCheck={...sync.report,partial:sync.ids.length<5,checkedAt:Date.now()};
+    return sync;
+  }).catch(()=>null);
+  console.log(`[BBA] http://${HOST}:${PORT} | bun:sqlite | LOCAL ONLY | Superset 3035`);
 }

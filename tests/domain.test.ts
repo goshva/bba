@@ -1,6 +1,6 @@
 import { test, expect, describe } from 'bun:test';
 import { openDatabase } from '../src/db';
-import { seedDemo } from '../src/seed';
+import { seedDemo } from './fixture';
 import { diagnostics, benchmarkComparison, importDarkStore, importDdsCsv, importSlotCsv, saveSlotFact, saveZone, DomainError, isDate } from '../src/domain';
 
 function fixture(){const db=openDatabase(':memory:');seedDemo(db);return db;}
@@ -29,12 +29,12 @@ describe('BBA local contracts',()=>{
     expect(d.limitations.join(' ')).toContain('разные показатели');
     db.close();
   });
-  test('benchmarks are demo-only, not real validation',()=>{
+  test('benchmarks exclude all synthetic rows',()=>{
     const db=fixture();const c=benchmarkComparison(db,'7745',dateOf(db));
-    expect(c.rows.length).toBe(5);
-    expect(c.baselineReady).toBe(true);
+    expect(c.rows.length).toBe(0);
+    expect(c.baselineReady).toBe(false);
     expect(c.verifiedRealComparison).toBe(false);
-    expect(c.baselineProvenance).toBe('DEMO_SYNTHETIC');
+    expect(c.baselineProvenance).toBeNull();
     db.close();
   });
   test('darkStore JSON import is idempotent and separate from slot model',()=>{
