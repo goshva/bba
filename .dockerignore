@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!cloud/
+!cloud/*.ts
+!cloud/fields.json
+!cloud/web/
+!cloud/web/**

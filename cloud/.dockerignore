@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!server.ts
+!view.ts
+!validate.ts
+!fields.json
+!web/
+!web/**
