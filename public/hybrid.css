@@ -1,0 +1,16 @@
+.hb11 .hb-picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:17px 0}
+.hb11 .hb-picks button{display:grid;justify-items:start;gap:3px;border:1px solid #d5e0e5;padding:10px;border-radius:12px;background:white;color:#1b374a;text-align:left;font:inherit;cursor:pointer}
+.hb11 .hb-picks button[aria-pressed=true]{border-color:#08756a;box-shadow:inset 0 0 0 1px #08756a;background:#edf9f7}
+.hb11 .hb-picks button:hover{border-color:#08756a}
+.hb11 .hb-picks svg{height:124px;margin-bottom:6px;background:#f3f6f7}
+.hb11 .hb-picks span{font-size:12px;color:#496175}
+.hb11 .hb-picks strong{font-size:15px}
+.hb11 .hx-scroll table{font-variant-numeric:tabular-nums}
+.hb11 .hx-scroll th{white-space:normal;vertical-align:bottom;font-size:12px}
+.hb11 .hx-layout{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+.hb11 .hx-layout svg{max-height:580px}
+.hb11 a{color:#086963}
+.hb11 input{accent-color:#086963}
+.hb11 td{padding:9px}
+@media(max-width:980px){.hb11 .hx-layout{grid-template-columns:1fr}}
+@media(max-width:690px){.hb11 .hb-picks{grid-template-columns:1fr 1fr}.hb11 .hb-picks svg{height:95px}}

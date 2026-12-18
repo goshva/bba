@@ -4,6 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "desk": "bun src/replay15.ts",
+    "desk-source": "bun src/source15.ts",
+    "balance": "bun src/report14.ts",
+    "balance-source": "bun src/source14.ts",
+    "pools": "bun src/report13.ts",
+    "dynamic": "bun src/report12.ts",
+    "dynamic-source": "bun src/source12.ts",
+    "hybrid": "bun src/compare11.ts",
+    "dispatch": "bun src/dispatch-source.ts",
+    "actual": "bun src/actual-source.ts",
+    "ledger": "bun src/ledger.ts",
+    "shifts": "bun src/shift-source.ts",
+    "hex": "bun src/hex-plan.ts",
+    "demand": "bun src/demand.ts",
     "dev": "bun --watch src/server.ts",
     "start": "bun src/server.ts",
     "test": "bun test tests",
@@ -11,5 +25,9 @@
   },
   "engines": {
     "bun": ">=1.2.0"
+  },
+  "dependencies": {
+    "h3-js": "^4.5.0",
+    "polygon-clipping": "^0.15.7"
   }
 }

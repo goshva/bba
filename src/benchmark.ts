@@ -1,4 +1,4 @@
-﻿import type {Database} from 'bun:sqlite';
+import type {Database} from 'bun:sqlite';
 import {saved} from './evidence';
 import {readGeoheat} from './geoheat';
 import type {readGrid} from './grid';
@@ -36,6 +36,49 @@ export function matched(rows:Row[]){
     pairs.push({hour,pilot,ref});
   }
   return volume?{pairs,volume,late,rate:100*late/volume,adjusted:100*expected/volume}:null;
+}
+
+// Inputs are validated courier groups for one service day.
+export function compareStores(rows:Row[]){
+  const refs=shops.filter(id=>id!==7745);
+  const index=(shop:number)=>{
+    const map=new Map<string,Row>();
+    for(const r of rows.filter(x=>x.shopno===shop&&x.qty_orders_delivered>0)){
+      if(!Number.isInteger(r.time_supply)||r.time_supply<0||r.time_supply>23||
+        !Number.isInteger(r.sla_order_time)||r.sla_order_time<=0||![0,1].includes(r.slots))continue;
+      const k=[r.time_supply,r.sla_order_time,r.slots].join('/');
+      if(map.has(k)||!totals([r]))return new Map<string,Row>();
+      map.set(k,r);
+    }
+    return map;
+  };
+  const pilot=index(7745), baseline=totals(rows.filter(r=>r.shopno===7745))?.total??0;
+  const sets=refs.map(shop=>({shop,data:index(shop)}));
+  const keys=[...pilot.keys()];
+  const usable=sets.filter(s=>keys.some(k=>s.data.has(k)));
+  const common=keys.filter(k=>usable.length>=2&&usable.every(s=>s.data.has(k)));
+  return sets.map(({shop,data})=>{
+    const matchedKeys=keys.filter(k=>data.has(k));
+    function score(list:string[],base=baseline){
+      if(!list.length||!base)return null;
+      let volume=0,late=0,expected=0,observed=0;
+      for(const k of list){
+        const a=pilot.get(k)!,b=data.get(k)!;
+        volume+=a.qty_orders_delivered;late+=a.qty_not_in_slot_above_all;
+        expected+=a.qty_orders_delivered*b.qty_not_in_slot_above_all/b.qty_orders_delivered;
+        observed+=b.qty_orders_delivered;
+      }
+      return {volume,observed,segments:list.length,coverage:100*volume/base,
+        pilot:100*late/volume,adjusted:100*expected/volume,delta:100*(late-expected)/volume};
+    }
+    const slots=Array.from({length:12},(_,i)=>{
+      const inside=(k:string)=>Math.floor(pilot.get(k)!.time_supply/2)===i;
+      const base=keys.filter(inside).reduce((n,k)=>n+pilot.get(k)!.qty_orders_delivered,0);
+      return {hour:2*i,base,result:score(matchedKeys.filter(inside),base)};
+    });
+    return {shop,baseline,available:data.size>0,pair:score(matchedKeys),
+      common:matchedKeys.length?score(common):null,slots};
+  });
 }
 
 export function evidence(db:Database,run:NonNullable<ReturnType<typeof readGrid>>){
@@ -76,5 +119,6 @@ export function evidence(db:Database,run:NonNullable<ReturnType<typeof readGrid>
     checkRoute:pilot.delivery!=null&&pilot.delivery>delivery,
     refine:pilot.density>density
   }:null;
-  return {stores,rules,matched:matched(validated),geometryAt:geo?.updatedAt};
+  const comparisons=compareStores(validated).map(c=>({...c,type:geo?.stores.find(s=>s.id===String(c.shop))?.type}));
+  return {stores,rules,comparisons,matched:matched(validated),geometryAt:geo?.updatedAt};
 }

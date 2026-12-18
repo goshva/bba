@@ -92,3 +92,15 @@
 .ev-view table{min-width:540px}
 .ev-view tbody tr:hover{background:#e2f5f2}
 @media(max-width:600px){.micro-toggle button{font-size:12px}}
+.show-evidence .slot-panel{display:none}
+.show-standalone .ev-view{display:block}
+.slot-panel{padding:18px;margin:12px 0}
+.slot-panel h2{font-size:18px;margin:6px 0}
+.slot-panel .hint{font-size:13px;color:#455c73;line-height:1.55}
+.slot-layout{display:grid;grid-template-columns:minmax(245px,340px) minmax(0,1fr);gap:24px}
+.slot-panel select,#grid-day{padding:8px;border:1px solid #c5d6dc;background:white;border-radius:8px;color:#153552}
+#slot-map{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin:14px 0}
+#slot-map div{display:grid;padding:6px;border-radius:5px;text-align:center;gap:4px}
+.slot-panel td,.slot-panel th{padding:7px 10px}
+.ev-view summary{cursor:pointer;padding:10px 0;color:#115e63;font-weight:600}
+@media(max-width:800px){.slot-layout{grid-template-columns:1fr}}

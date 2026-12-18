@@ -1,0 +1,31 @@
+import type {Database} from 'bun:sqlite';
+import {geometry,read,metricKey} from './hex';
+import {train15} from './source15';
+import {saved} from './evidence';
+import {prepare,sum} from './hybrid';
+import {design12,slots} from './dynamic';
+import {inside} from './roads';
+import {adjacency} from './shifts';
+export function geo15(db:Database,osm:any){
+ const pilot=read(db,'scope/'+train15).pilot;
+ const {cells,shape}=geometry(pilot),training=saved(db,train15,'replay12').events;
+ const value=(p:any)=>{const a=read(db,metricKey(train15,p));if(!a)throw Error('Missing Geoheat');return a.n??0};
+ const control=value(shape[0]),grid=cells.map(c=>({...c,n:value(c.poly)}));
+ if(!control||sum(grid.map(c=>c.n))!==control)throw Error('Spatial control');
+ const rows=training.legs.map((x:any)=>({hour:x.hour,order:x.order,count:1,late:0,delivery:null,sla:x.deliverySla}));
+ const volumes=slots.map(i=>rows.filter((x:any)=>x.hour>>1===i).length);
+ for(const i of slots)if(!volumes[i])rows.push({hour:2*i,order:90,count:1,late:0,delivery:null,sla:60});
+ const center=pilot.point;
+ const base={shape,center,control,cells:grid,zones:[{n:control,poly:shape[0],members:grid.map((_,i)=>i),slots:volumes.map(v=>Math.max(1,v))}]};
+ const input=prepare(base,[],rows,osm);
+ const d=design12(base,input,training,p=>pilot.zones.some((x:any)=>x.minutes<=30&&x.polygons.some((poly:any)=>inside(p.p,poly))));
+ const layouts=d.plans.slice(7,10).map(p=>({polys:p.polys,edges:adjacency(p.polys.map((poly,i)=>({n:1,poly,slots:[],cycle:0,back:0}))),zone:p.zone}));
+ const bounds=shape[0][0],x=bounds.map(p=>p[0]),y=bounds.map(p=>p[1]);
+ const left=Math.min(...x),right=Math.max(...x),top=Math.max(...y),bottom=Math.min(...y);
+ const pos=new Map<number,number[]>();
+ for(const e of osm.elements)if(e.type==='node')pos.set(e.id,[e.lon,e.lat]);
+ const streets= osm.elements.filter((e:any)=>e.type==='way'&&['primary','secondary','tertiary','residential','cycleway','unclassified'].includes(e.tags.highway)).map((e:any)=>e.nodes.map((id:number)=>pos.get(id))).filter((r:number[][])=>r.some(([x,y])=>x>=left&&x<=right&&y>=bottom&&y<=top));
+ const points=input.points.map(p=>({w:p.w,km:p.out/4,out:p.out,back:p.back}));
+ return {layouts,points,streets,center,shape,control};
+}
+export type Geo=ReturnType<typeof geo15>;

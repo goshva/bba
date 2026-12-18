@@ -8,3 +8,10 @@ node_modules/
 *.sqlite-shm
 *.sqlite-wal
 .DS_Store
+
+# Generated local reports and operational notes
+/public/dynamic12.js
+/public/pools13.js
+/public/balance14.js
+/public/desk15.js
+/docs/BBA-*.md

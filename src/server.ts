@@ -1,3 +1,9 @@
+import {start15,liveReport} from './live15';
+import {dispatch} from './dispatch';
+import {review} from './review';
+import {schedule} from './shifts';
+import {readSlots} from './slot-grid';
+import {evidence} from './benchmark';
 import { resolve, extname } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { openDatabase } from './db';
@@ -5,7 +11,7 @@ import { prepareShops } from './seed';
 import { syncYesterday } from './daily';
 import {runAudit,readAudit} from './audit';
 import {runSpatial,readSpatial} from './spatial';
-import {readGrid,grid,summary} from './grid';
+import {readGrid,grid,summary,gridDays} from './grid';
 import {propose} from './microzones';
 import {operations} from './operations';
 import { readGeoheat, refreshGeoheat } from './geoheat';
@@ -73,15 +79,41 @@ export async function app(req:Request):Promise<Response>{
       if(req.method==='GET' && pathname==='/api/startup')return json({ok:true,sync:await startup,day:yesterday()});
       if(pathname==='/api/audit' && req.method==='GET')return json({ok:true,report:readAudit(db)});
       if(pathname==='/api/spatial' && req.method==='GET')return json({ok:true,report:readSpatial(db)});
+      if(pathname==='/api/desk15'&&req.method==='GET')return json(liveReport(db));
+      if(pathname==='/api/hybrid'&&req.method==='GET'){
+        const day=url.searchParams.get('day')??readGrid(db)?.day;
+        if(!day||!/^\d{4}-\d{2}-\d{2}$/.test(day))return json({ok:false,message:'Проверьте дату'},400);
+        const row=db.query("SELECT 1 FROM sqlite_master WHERE name='hex_cache'").get()&&db.query('SELECT payload FROM hex_cache WHERE k=?').get('hybrid-result/'+day) as any;
+        return json({ok:true,report:row?JSON.parse(row.payload):null});
+      }
+      if(pathname==='/api/dispatch'&&req.method==='GET'){
+        const day=url.searchParams.get('day')??readGrid(db)?.day;
+        if(!day||!/^\d{4}-\d{2}-\d{2}$/.test(day))return json({ok:false,message:'Проверьте дату'},400);
+        return json({ok:true,report:dispatch(db,day)});
+      }
+      if(pathname==='/api/review'&&req.method==='GET'){
+        const day=url.searchParams.get('day')??readGrid(db)?.day;
+        const back=Number(url.searchParams.get('back')??15);
+        if(!day||!/^\d{4}-\d{2}-\d{2}$/.test(day)||![10,15,20,30].includes(back))return json({ok:false,message:'Проверьте дату и время возврата'},400);
+        return json({ok:true,plans:[review(db,day,'sla',back),review(db,day,'average',back)]});
+      }
+      if(pathname==='/api/shifts'&&req.method==='GET'){
+        const param=url.searchParams;
+        const day=param.get('day')??readGrid(db)?.day;
+        const pool=Number(param.get('pool')??5),back=Number(param.get('back')??15),basis=param.get('basis')??'sla';
+        if(!day||!/^\d{4}-\d{2}-\d{2}$/.test(day)||![3,4,5].includes(pool)||
+          ![10,15,20,30].includes(back)||(basis!=='sla'&&basis!=='average'))return json({ok:false,message:'Проверьте параметры расчёта'},400);
+        return json({ok:true,plan:schedule(db,day,pool,back,basis)});
+      }
       if(pathname==='/api/grid' && req.method==='GET'){
-        const run=readGrid(db);
+        const run=readGrid(db,url.searchParams.get('day')||undefined);
         if(!run)return json({ok:true,grid:null});
         const spatial=readSpatial(db);
         const comparison=spatial?.day===run.day?spatial.rows.find((row:{id:string})=>row.id==='7745'):null;
         const superset=comparison?.online===run.samples.total?.online?comparison?.delivered:null;
         const plan=propose(run);
         return json({ok:true,grid:{...run,areas:grid(run.center),summary:summary(run),superset,plan,
-          operations:plan?operations(db,run,plan):null}});
+          days:[...new Set([run.day,...gridDays(db)])].sort().reverse(),hex:db.query("SELECT 1 FROM sqlite_master WHERE name='hex_cache'").get()?JSON.parse((db.query('SELECT payload FROM hex_cache WHERE k=?').get('result/'+run.day) as any)?.payload??'null'):null,slotGrid:readSlots(db,run,plan),standalone:plan?null:evidence(db,run),operations:plan?operations(db,run,plan):null}});
       }
       if(pathname==='/api/spatial' && req.method==='POST'){
         if(!spatialTask || Date.now()-spatialStarted>120000){
@@ -128,7 +160,7 @@ export async function app(req:Request):Promise<Response>{
     }
     if(req.method!=='GET')return json({ok:false,code:'METHOD_NOT_ALLOWED'},405);
     const path=pathname==='/'?'index.html':pathname.replace(/^\//,'');
-    if(!['index.html','app.js','geoheat.js','audit.js','grid.js','style.css'].includes(path))return new Response('Not found',{status:404});
+    if(!['index.html','app.js','geoheat.js','audit.js','grid.js','style.css','hex.js','hex.css','shifts.js','shifts.css','review.js','dispatch.js','hybrid.js','hybrid.css','dynamic.html','dynamic12.js','dynamic.js','pools.html','pools13.js','pools.js','balance.html','balance14.js','balance.js','desk.html','desk15.js','desk.css','desk.js'].includes(path))return new Response('Not found',{status:404});
     const bytes=await readFile(resolve(WEB_ROOT,path));
     return new Response(bytes,{headers:{...headers,'Content-Type':contentTypes[extname(path)]??'application/octet-stream'}});
   }catch(e){return fail(e)}
@@ -137,6 +169,7 @@ export async function app(req:Request):Promise<Response>{
 if(import.meta.main){
   if(!Number.isSafeInteger(PORT)||PORT<1||PORT>65535)throw new Error('PORT invalid');
   Bun.serve({hostname:HOST,port:PORT,fetch:app,idleTimeout:90});
+  if(Bun.env.BBA_DESK15!=='off')start15(db);
   startup=syncYesterday(db).then(sync=>{
     if(sync.report) lastCheck={...sync.report,partial:sync.ids.length<5,checkedAt:Date.now()};
     return sync;

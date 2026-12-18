@@ -1,4 +1,4 @@
-﻿import {openDatabase} from './db';
+import {openDatabase} from './db';
 import {refreshGeoheat} from './geoheat';
 import type {Database} from 'bun:sqlite';
 
@@ -7,8 +7,7 @@ type Area={id:string,ring:Point[]};
 type Sample={orders:number,minutes:number|null,online:number};
 type Run={day:string,center:Point,zoneTime:number,zones:unknown[],started:number,updated:number,
   samples:Record<string,Sample>,requests:{id:string,ms:number,status:number}[],elapsed:number};
-const day='2026-12-14';
-const end='2026-12-15';
+
 
 export function grid([lon,lat]:Point){
   // WGS84 radii of curvature at the store, with shared edges for neighbouring cells.
@@ -52,13 +51,29 @@ export function summary(run:Run){
     calls:times.length,meanMs:times.length?Math.round(times.reduce((a,b)=>a+b,0)/times.length):null,
     p95Ms:times[Math.ceil(times.length*.95)-1]??null,maxMs:times.at(-1)??null};
 }
-export function readGrid(db:Database):Run|null{
+export function gridDays(db:Database){
+ if(!db.query("SELECT 1 FROM sqlite_master WHERE name='grid_history'").get())return [];
+ return (db.query('SELECT day FROM grid_history ORDER BY day DESC').all() as {day:string}[]).map(x=>x.day);
+}
+export function readGrid(db:Database,day?:string):Run|null{
   db.exec('CREATE TABLE IF NOT EXISTS pilot_grid(id INTEGER PRIMARY KEY CHECK(id=1), snapshot TEXT NOT NULL)');
   const row=db.query('SELECT snapshot FROM pilot_grid WHERE id=1').get() as {snapshot:string}|null;
-  return row?JSON.parse(row.snapshot):null;
+  const active=row?JSON.parse(row.snapshot):null;
+  if(!day||active?.day===day)return active;
+  if(!gridDays(db).includes(day))return null;
+  const old=db.query('SELECT snapshot FROM grid_history WHERE day=?').get(day) as {snapshot:string};
+  return JSON.parse(old.snapshot);
 }
-export async function collect(db:Database){
-  let run=readGrid(db);
+export async function collect(db:Database,day=readGrid(db)?.day??'2026-12-14'){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||new Date(day).toISOString().slice(0,10)!==day)throw Error('Invalid day');
+  const end=new Date(Date.parse(day)+86400000).toISOString().slice(0,10);
+  db.exec('CREATE TABLE IF NOT EXISTS grid_history(day TEXT PRIMARY KEY,snapshot TEXT NOT NULL)');
+  const active=readGrid(db);
+  const archive=db.query('INSERT OR REPLACE INTO grid_history VALUES(?,?)');
+  if(active)archive.run(active.day,JSON.stringify(active));
+  let run=readGrid(db,day);
+  const activate=(r:Run)=>db.query('INSERT OR REPLACE INTO pilot_grid(id,snapshot) VALUES(1,?)').run(JSON.stringify(r));
+  if(run&&summary(run).difference===0){activate(run);return}
   if(run&&summary(run).checked)return;
   const started=Date.now(),previous=run?.elapsed??0;
   const result=await refreshGeoheat(db,Bun.env,fetch,async(snapshot,_get,polygon)=>{
@@ -85,7 +100,8 @@ export async function collect(db:Database){
         run.updated=Date.now();
         run.elapsed=previous+run.updated-started;
         run.requests.push({id:area.id,status,ms:run.updated-t});
-        db.query('INSERT OR REPLACE INTO pilot_grid(id,snapshot) VALUES(1,?)').run(JSON.stringify(run));
+        archive.run(day,JSON.stringify(run));
+        if(summary(run).difference===0)activate(run);
       }
     }
   },300000);
@@ -94,10 +110,10 @@ export async function collect(db:Database){
 if(import.meta.main){
   const db=openDatabase();
   try{
-    await collect(db);
+    await collect(db,Bun.argv[2]);
     const run=readGrid(db);
     if(run)console.log(summary(run));
-    if(!run||!summary(run).checked)process.exitCode=1;
+    if(!run||(Bun.argv[2]&&run.day!==Bun.argv[2])||summary(run).difference!==0)process.exitCode=1;
   }catch{console.log('grid unavailable');process.exitCode=1}
   finally{db.close()}
 }

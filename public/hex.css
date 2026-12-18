@@ -1,0 +1,14 @@
+.hx{font:14px/1.5 "Segoe UI",sans-serif;background:white;color:#163348;margin:14px 0;padding:20px;border:1px solid #d5e0e5;border-radius:16px}
+.hx header,.hx-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.hx h2{margin:0;font-size:23px}.hx small{letter-spacing:1.4px;color:#0f756f;font-weight:700}
+.hx-tools{justify-content:flex-start;background:#eff5f7;border-radius:10px;padding:12px;margin:15px 0}
+.hx select{font:inherit;border:1px solid #c5d6dc;background:white;color:#153552;padding:7px;border-radius:7px;max-width:100%}
+.hx-layout{display:grid;grid-template-columns:1.15fr 1fr;gap:18px}.hx-layout>div{min-width:0}
+.hx svg{width:100%;display:block;background:#f2f6f7;border-radius:12px}
+.hx h3{margin:4px 0;font-size:17px}.hx p{color:#506478;font-size:13px}
+.hx-scroll{overflow:auto}.hx table{width:100%;border-collapse:collapse;min-width:0}
+.hx td,.hx th{padding:9px 6px;text-align:right;font-size:13px;border-bottom:1px solid #e4eaef;white-space:nowrap}
+.hx td:first-child,.hx th:first-child{text-align:left}
+.hx tr:hover{background:#eff8f8}.hx summary{font-weight:600;cursor:pointer;padding:12px 0;color:#086963}
+.hx details{border-top:1px solid #dae4ed}.show-evidence .hx{display:none}
+@media(max-width:1000px){.hx-layout{grid-template-columns:1fr}.hx{padding:12px}}
