@@ -1,5 +1,5 @@
 **
-!Dockerfile
+!Dockerfile.alternate
 !cloud/
 !cloud/*.ts
 !cloud/fields.json
