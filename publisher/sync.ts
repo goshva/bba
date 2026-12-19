@@ -1,3 +1,4 @@
+import {archive} from './archive15'
 import {Database} from 'bun:sqlite'
 import {gzipSync} from 'node:zlib'
 import {join} from 'node:path'
@@ -9,11 +10,7 @@ export function snapshot(path:string){
  try{
   db.exec('PRAGMA query_only=ON; PRAGMA busy_timeout=5000; BEGIN')
   const read=(key:string)=>JSON.parse((db.query('SELECT payload FROM hex_cache WHERE k=?').get(key) as any).payload)
-  let last=null
-  for(const {k} of db.query("SELECT k FROM hex_cache WHERE k GLOB 'live15/????-??-??' ORDER BY k DESC").all() as any[]){
-   const frames=read(k).filter(x=>x.status==='ok'&&x.decision).map(x=>x.decision).sort((a,b)=>a.t-b.t)
-   if(frames.length){last={day:k.slice(7),frames};break}
-  }
+  const last=archive(db)
   return validate({dynamic12:read('dynamic12/latest'),pools13:read('pools13/latest'),balance14:read('balance14/latest'),desk15:read('desk15/latest'),last})
  }finally{db.close()}
 }
