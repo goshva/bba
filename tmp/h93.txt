@@ -1,0 +1,14 @@
+HTTP/1.1 303 See Other
+set-cookie: bba-sid=4ccb68dce55e8c3ff55c5128c4c2bc4336b5621129d129cb700d25c436de4520; Path=/; HttpOnly; SameSite=Lax; Max-Age=14400
+Content-Type: text/plain; charset=utf-8
+Cache-Control: private, no-store
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Cross-Origin-Resource-Policy: same-origin
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
+Location: /
+X-Robots-Tag: noindex, nofollow
+Date: Mon, 21 Dec 2026 09:42:22 GMT
+Content-Length: 0
+

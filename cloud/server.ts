@@ -9,7 +9,7 @@ const same=(a:string,b:string)=>timingSafeEqual(Bun.SHA256.hash(a),Bun.SHA256.ha
 const reportMap:Record<string,string>={'dynamic12.js':'dynamic12/latest','pools13.js':'pools13/latest','balance14.js':'balance14/latest','desk15.js':'desk15/latest'}
 const reportGlobal=(name:string)=>name==='desk15.js'?'BBA15':name==='dynamic12.js'?'BBA12':name==='pools13.js'?'BBA13':'BBA14'
 function scanDir(d:string){try{return readdirSync(d,{withFileTypes:true}).filter(f=>f.isFile()).map(f=>f.name)}catch{return []}}
-function readRoots(p:string){for(const root of [join(import.meta.dir,'public'),join(import.meta.dir,'web')]){try{return readFileSync(join(root,p.slice(1)),'utf8')}catch{}}return undefined}
+function readRoots(p:string){for(const root of [join(import.meta.dir,'..','public'),join(import.meta.dir,'public'),join(import.meta.dir,'web')]){try{return readFileSync(join(root,p.slice(1)),'utf8')}catch{}}return undefined}
 export function create(dir:string,pass:string,key:string,local=false){
  if(!pass||pass.length<16||pass.length>256||!key||key.length<32||same(key,pass))throw Error('Configure distinct BBA_VIEW_PASSWORD and BBA_SYNC_KEY')
  mkdirSync(dir,{recursive:true})
@@ -22,11 +22,10 @@ export function create(dir:string,pass:string,key:string,local=false){
  const sessions=new Map<string,number>(),cookie=local?'sid':'bba-sid'
  let attempts:number[]=[]
  const staticMap=new Map<string,string>()
- for(const n of scanDir(join(import.meta.dir,'public'))){const v=readRoots('/'+n);if(v!==undefined)staticMap.set('/'+n,v)}
+ for(const n of scanDir(join(import.meta.dir,'..','public'))){const v=readRoots('/'+n);if(v!==undefined)staticMap.set('/'+n,v)};for(const n of scanDir(join(import.meta.dir,'public'))){if(staticMap.has('/'+n))continue;const v=readRoots('/'+n);if(v!==undefined)staticMap.set('/'+n,v)}
  for(const n of scanDir(join(import.meta.dir,'web'))){if(staticMap.has('/'+n))continue;const v=readRoots('/'+n);if(v!==undefined)staticMap.set('/'+n,v)}
- const reportBody=new Map<string,string>()
- for(const [name,key] of Object.entries(reportMap)){try{const r=bundle?bundleReport(bundle,key):null;const body='window.'+reportGlobal(name)+'='+JSON.stringify(r||null)+';'+(name==='desk15.js'?'window.savedFrame='+JSON.stringify(r&&Array.isArray(r.days)?r.days[r.days.length-1]:null)+';':'');reportBody.set('/'+name,body)}catch{}}
- const day0=()=>bundle?deskDays(bundle)[0]||'':''
+ const reportBodyAt=(p:string)=>{const m=reportMap[p.slice(1)];if(!m)return undefined;try{const r=(bundle||data)?bundleReport(bundle||data,m):null;const body='window.'+reportGlobal(p.slice(1))+'='+JSON.stringify(r||null)+';'+(p.includes('desk15.js')?'window.savedFrame='+JSON.stringify(r&&Array.isArray(r.days)?r.days[r.days.length-1]:null)+';':'');return body}catch{return undefined}}
+const day0=()=>bundle?deskDays(bundle)[0]||'':''
  const shopsRows=()=>bundle?shops(bundle).map(s=>({shopNo:s.shop_no,kind:s.kind,title:s.title})):[]
  const reply=(body:string,status=200,type='text/html',extra={})=>new Response(body,{status,headers:{
   'Content-Type':type+'; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin',
@@ -81,7 +80,7 @@ export function create(dir:string,pass:string,key:string,local=false){
   }
   if(p==='/'){const idx=readRoots('/index.html');return idx!==undefined?reply(idx,200):reply(home(bundle||data,time),200)}
   const staticFile=readRoots(p)
-  if(staticFile!==undefined){if(p.endsWith('.js')&&reportBody.has(p))return reply(reportBody.get(p)!,200,'application/javascript');return reply(staticFile,200,p.endsWith('.css')?'text/css':p.endsWith('.js')?'application/javascript':p.endsWith('.svg')?'image/svg+xml':'text/html')}
+  if(staticFile!==undefined){if(p.endsWith('.js')&&reportBodyAt(p)!==undefined)return reply(reportBodyAt(p),200,'application/javascript');return reply(staticFile,200,p.endsWith('.css')?'text/css':p.endsWith('.js')?'application/javascript':p.endsWith('.svg')?'image/svg+xml':'text/html')}
   if(p.endsWith('.html'))return reply(emptyReport('Страница не найдена'),404)
   return reply('',404)
  }
