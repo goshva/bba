@@ -1,0 +1,13 @@
+import {snapshot} from '../publisher/pack';
+const s=snapshot('data/bba.sqlite'),raw=JSON.stringify(s),gz=require('zlib').gzipSync(raw),hash=Bun.SHA256.hash(raw,'hex');
+const res=await fetch('http://127.0.0.1:8113/sync',{method:'POST',headers:{'Authorization':'Bearer o8Dxnp9cGt0DqTI47i1jdMku6EwSYpxwAM6DPaipP87Y','Content-Type':'application/gzip','X-Snapshot-SHA256':hash},body:gz});
+console.log('sync',res.status);
+const sid=(require('fs').readFileSync('tmp/cj.jar','utf8').match(/sid=([^;]+)/)||[])[1]||'';const j='sid='+sid;
+const sh=await (await fetch('http://127.0.0.1:8113/api/shops',{headers:{'Cookie':j}})).json();
+console.log('shops ok',sh.ok,'n',sh.shops?.length,'first',sh.shops?.[0]?.shopNo);
+const home=await (await fetch('http://127.0.0.1:8113/',{headers:{'Cookie':j}})).text();
+console.log('home:',home.includes('Доставка в вечерний пик')?'ДОСТАВКА (данные!)':'Копия базы (пусто)');
+const st=await (await fetch('http://127.0.0.1:8113/api/startup',{headers:{'Cookie':j}})).json();console.log('startup day',st.day,'ok',st.ok);
+const dg=await (await fetch('http://127.0.0.1:8113/api/diagnostics?shop=7745&date=2026-12-20',{headers:{'Cookie':j}})).json();console.log('diag ok',dg.ok,'facts',dg.data?.dailyFacts?.length);
+const desk=await (await fetch('http://127.0.0.1:8113/desk15.js',{headers:{'Cookie':j}})).text();console.log('desk15.js',desk.slice(0,40));
+const dyn=await (await fetch('http://127.0.0.1:8113/dynamic12.js',{headers:{'Cookie':j}})).text();console.log('dynamic12.js null?',dyn==='window.BBA12=null;');

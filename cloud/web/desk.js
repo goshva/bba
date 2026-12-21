@@ -3,9 +3,8 @@ const {days,map}=window.BBA15,$=id=>document.getElementById(id);
 let index=3,step=7,audit=false,live=null,playing=null;
 const clock=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
 const fmt=x=>x==null?'—':Number(x).toLocaleString('ru-RU',{maximumFractionDigits:2}),pct=x=>x==null?'—':fmt(x)+' %';
-const date=d=>d.day.slice(-2)+'.'+d.day.slice(5,7);
-const archives=window.savedFrame?[window.savedFrame,...(window.savedFrame.days||[])]:[];
-const current=()=>index<0?archives[-1-index]:days[index];
+const date=d=>d.day.slice(-2)+'.12';
+const current=()=>index<0?live:days[index];
 const table=(heads,rows,on=-1)=>'<div class="scroll"><table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr class="'+(i===on?'focus':'')+'">'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 const cards=items=>'<div class="kpis">'+items.map(([a,b,c,k])=>'<div class="kpi '+(k||'')+'">'+a+'<strong>'+b+'</strong><small>'+c+'</small></div>').join('')+'</div>';
 const legend=a=>'<div class="legend">'+a.map(([name,color])=>'<span><i style="background:'+color+'"></i>'+name+'</span>').join('')+'</div>';
@@ -72,12 +71,12 @@ function review(d){
 function render(){
  const d=current(),v=d.frames[step];$('now').className=audit?'':'on';$('audit').className=audit?'on':'';
  $('clockbar').hidden=audit||!v;
- $('dates').innerHTML=days.map((a,i)=>'<button class="'+(index===i?'on':'')+'">'+date(a)+'</button>').join('')+(audit?'':archives.map((x,i)=>'<button class="live '+(index===-1-i?'on':'')+'">Срез · '+date(x)+'</button>').join(''));
- $('dates').querySelectorAll('button').forEach((el,i)=>el.onclick=()=>{stop();index=i>=days.length?days.length-1-i:i;step=index<0?Math.max(0,current().frames.length-1):Math.min(23,step);render()});
- if(!audit&&!v){$('body').innerHTML='<section><h2>Нет свежего среза</h2><p>'+'Нет данных'+'</p></section>';return}
+ $('dates').innerHTML=days.map((a,i)=>'<button class="'+(index===i?'on':'')+'">'+date(a)+'</button>').join('')+(live&&!audit?'<button class="live '+(index<0?'on':'')+'">Сегодня · '+date(live)+'</button>':'');
+ $('dates').querySelectorAll('button').forEach((el,i)=>el.onclick=()=>{stop();index=i===days.length?-1:i;step=index<0?Math.max(0,live.frames.length-1):Math.min(23,step);render()});
+ if(!audit&&!v){$('body').innerHTML='<section><h2>Нет свежего среза</h2><p>'+statusText(live)+'</p></section>';return}
  if(!audit){
  $('time').textContent=clock(v.t);$('timebar').max=d.frames.length-1;$('timebar').value=step;
- $('mode').textContent=(index<0?(v.actual===false?'Восстановлено по истории':'Сохранённый срез'):'История')+' · '+date(d)+' · без будущих событий';
+ $('mode').textContent=(index<0?'Сохранённый срез':'История')+' · '+date(d)+' · без будущих событий';
  $('prev').disabled=!step;$('next').disabled=step>=d.frames.length-1;
  $('scale').innerHTML=(index<0?[clock(d.frames[0].t),clock(d.frames.at(-1).t)]:['14:00','15:00','16:00','17:00','18:00','19:00','19:45']).map(x=>'<span>'+x+'</span>').join('');
  }
@@ -94,5 +93,11 @@ $('prev').onclick=()=>{stop();step=Math.max(step-1,0);render()};
 $('play').onclick=()=>{if(playing){stop();return}if(step>=current().frames.length-1)step=0;render();$('play').textContent='Ⅱ Пауза';playing=setInterval(()=>{if(step>=current().frames.length-1){stop();return}step++;render()},1600)};
 $('audit').onclick=()=>{stop();if(index<0)index=3;audit=true;render()};
 $('now').onclick=()=>{audit=false;render()};
-live=window.savedFrame||null;render();
+function statusText(a){return ({ok:'Срез '+clock(a.t)+' · последнее событие '+a.age+' мин назад',outside:'Расчёт с 14:00 до 20:00 МСК',vpn:'Нет подключения OpenVPN',pending:'Ожидание данных',stale:'Данные задержаны · '+fmt(a.age)+' мин · расчёт остановлен',unavailable:'Источник недоступен'})[a.status]}
+async function sync(){
+ try{const a=await (await fetch('/api/desk15',{cache:'no-store'})).json();const follow=index<0&&(!live||step>=live.frames.length-1);live=a;$('status').textContent=statusText(a);if(follow)step=Math.max(0,a.frames.length-1);if(!playing)render()}
+ catch{$('status').textContent='Нет связи с сервером'}
+}
+render();
+if(location.protocol!=='file:'&&location.hostname==='127.0.0.1'){sync();setInterval(sync,60000)}
 })();

@@ -1,0 +1,16 @@
+import {snapshot,publish} from '../publisher/pack';
+const s=snapshot('data/bba.sqlite'),raw=JSON.stringify(s);
+const r=await publish('http://127.0.0.1:8215','o8Dxnp9cGt0DqTI47i1jdMku6EwSYpxwAM6DPaipP87Y',raw);
+console.log('publish',r.hash.slice(0,16),'updated',r.updated>0);
+const fs=require('fs');const sid=(fs.readFileSync('tmp/cfx.jar','utf8').match(/bba-sid=([^;]+)/)||[])[1]||'';
+const j='bba-sid='+sid;
+const go=(p:string)=>fetch('http://127.0.0.1:8215'+p,{headers:{'Cookie':j}});
+const sh=await (await go('/api/shops')).json();console.log('shops ok',sh.ok,'n',sh.shops?.length,'first',sh.shops?.[0]?.shopNo);
+const home=await (await go('/')).text();console.log('home local UI:',home.includes('Операционная диагностика')?'ДА':'НЕТ home='+home.match(/<h1[^>]*>[^<]+<\/h1>/)?.[0]);
+const desk=await (await go('/desk15.js')).text();console.log('desk15 bytes',desk.length,'null?',desk.includes('BBA15=null'),'head',desk.slice(0,28));
+const st=await (await go('/api/startup')).json();console.log('startup ok',st.ok,'day',st.day);
+const dg=await (await go('/api/diagnostics?shop=7745&date=2026-12-20')).json();console.log('diag ok',dg.ok,'facts',dg.data?.dailyFacts?.length);
+const d12=await (await go('/dynamic12.js')).text();console.log('dynamic12 honest null',d12==='window.BBA12=null;');
+const ro=await fetch('http://127.0.0.1:8215/api/superset',{method:'POST'});console.log('superset POST 405',ro.status===405);
+const nk=await fetch('http://127.0.0.1:8215/sync',{method:'POST',headers:{'Content-Type':'application/gzip'}});console.log('sync noid 403',nk.status===403);
+const noc=await fetch('http://127.0.0.1:8215/desk15.js');console.log('desk15 nocookie 401',noc.status===401);

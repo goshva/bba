@@ -1,26 +1,18 @@
-import keys from './fields.json'
-const fields=new Set(keys)
+import {readFileSync} from 'node:fs'
+import {join} from 'node:path'
 export const files=['dynamic12','pools13','balance14','desk15']
-export function validate(data:any){
- const check=(v:any,depth=0)=>{
-  if(depth>32)throw Error('depth')
-  if(v===null||typeof v==='boolean'||(Number.isFinite(v)&&Math.abs(v)<1e9))return
-  if(typeof v==='string'&&/^(?:20\d\d-\d\d-\d\d|gap|extra)$/.test(v))return
-  if(Array.isArray(v)){for(const item of v)check(item,depth+1);return}
-  if(typeof v!=='object')throw Error('type')
-  for(const [k,item] of Object.entries(v)){
-   if(!fields.has(k))throw Error('unknown field '+k)
-   if(k==='id'&&![7745,6028,8958,9493,8471].includes(item as number))throw Error('shop')
-   check(item,depth+1)
-  }
+export function validateBundle(data:any){
+ if(!data||typeof data!=='object'||Array.isArray(data))throw Error('bundle: object expected')
+ const known=['hex_cache','pilot_evidence','daily_observations','geoheat_cache','shops','zones','slots','schema_migrations','source_audit','spatial_audit']
+ const keys=Object.keys(data).sort().join()
+ if(keys!==known.sort().join())throw Error('bundle: tables '+keys)
+ for(const t of known){
+  if(!Array.isArray(data[t]))throw Error('bundle: '+t+' array')
+  if(data[t].length>200000)throw Error('bundle: '+t+' too large')
  }
- if(Object.keys(data).sort().join()!==[...files,'last'].sort().join())throw Error('keys')
- for(const k of [...files,'last'])check(data[k])
- for(const k of files){
-  const a=data[k].days||data[k].results
-  if(!Array.isArray(a)||!a.length||a.some(d=>typeof d.day!=='string'))throw Error(k)
- }
- if(!data.desk15.map?.polys?.length||data.desk15.days.length<4||data.desk15.days.some(d=>d.frames?.length!==24||!Number.isInteger(d.score?.n)||!Number.isInteger(d.score?.peakTP)||d.frames.some(x=>x.zones?.length!==8)))throw Error('desk')
- if(data.last&&(!data.last.frames?.length||!data.last.day||data.last.frames.some(x=>x.zones?.length!==8)))throw Error('last')
- return data
+ for(const r of data.hex_cache||[]){if(typeof r?.k!=='string'||typeof r?.payload!=='string')throw Error('bundle: hex_cache row')}
+ for(const r of data.pilot_evidence||[]){if(typeof r?.day!=='string'||typeof r?.kind!=='string'||typeof r?.payload!=='string')throw Error('bundle: pilot_evidence row')}
+ for(const r of data.daily_observations||[]){if(typeof r?.shop_no!=='string'||typeof r?.date!=='string')throw Error('bundle: daily row')}
+ for(const r of data.geoheat_cache||[]){if(typeof r?.snapshot!=='string')throw Error('bundle: geoheat row')}
+ return true
 }

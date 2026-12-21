@@ -1,0 +1,10 @@
+import {snapshot} from '../publisher/pack';
+const s=snapshot('data/bba.sqlite');
+const raw=JSON.stringify(s);
+const gz=require('zlib').gzipSync(raw);
+const hash=Bun.SHA256.hash(raw,'hex');
+const res=await fetch('http://127.0.0.1:8098/sync',{method:'POST',headers:{'Authorization':'Bearer o8Dxnp9cGt0DqTI47i1jdMku6EwSYpxwAM6DPaipP87Y','Content-Type':'application/gzip','X-Snapshot-SHA256':hash},body:gz});
+const txt=await res.text();
+console.log('sync',res.status,txt.slice(0,120));
+const r2=await fetch('http://127.0.0.1:8098/api/shops',{headers:{Cookie:'sid=local'}});
+console.log('shops (no auth!) ->',r2.status,await r2.text().slice(0,80));

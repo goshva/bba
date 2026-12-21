@@ -1,0 +1,6 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+let s=readFileSync('cloud/server.ts','utf8');
+const old="try{body=gunzipSync(Buffer.from(await req.arrayBuffer()),{maxOutputLength:512*1024*1024}).toString();digest=Bun.SHA256.hash(body,'hex');if(digest!==req.headers.get('x-snapshot-sha256'))return reply('',400);next=JSON.parse(body);validateBundle(next)}catch{return reply('',422)}";
+const neu="try{body=gunzipSync(Buffer.from(await req.arrayBuffer()),{maxOutputLength:512*1024*1024}).toString();digest=Bun.SHA256.hash(body,'hex');if(digest!==req.headers.get('x-snapshot-sha256')){console.error('[BBA sync] digest mismatch header',(req.headers.get('x-snapshot-sha256')||'').slice(0,12),'body',digest.slice(0,12),'bodylen',body.length,'head',body.slice(0,80));return reply('',400)}next=JSON.parse(body);validateBundle(next)}catch(e){console.error('[BBA sync] 422',e&&e.message?e.message:String(e),'bodylen',body?body.length:-1,'head',(body||'').slice(0,120),'digest',digest?digest.slice(0,12):'','header',(req.headers.get('x-snapshot-sha256')||'').slice(0,12));return reply('',422)}";
+if(!s.includes(old)){console.log('OLD NOT FOUND in server.ts');process.exit(1);}
+writeFileSync('cloud/server.ts',s.replace(old,neu));console.log('debug-лог добавлен в /sync catch');

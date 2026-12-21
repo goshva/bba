@@ -1,0 +1,11 @@
+.shift8 .s8-count{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:12px 0}
+.shift8 .s8-count div{background:#eff6f6;border-radius:10px;padding:12px;color:#405965;font-size:13px}
+.shift8 .s8-count div:nth-child(2){background:#115b60;color:white}
+.shift8 .s8-count strong{display:block;font-size:26px;font-weight:650;margin-top:3px}
+.shift8 .s8-bar{display:block;background:linear-gradient(to right,#b5e5dc var(--pct),#f1f5f7 var(--pct));padding:2px 6px;border-radius:4px;font-weight:700}
+.shift8 th{white-space:normal;line-height:1.25;vertical-align:bottom}
+.shift8 .hx-scroll{margin-top:10px}
+.shift8 td{font-variant-numeric:tabular-nums}
+.shift8 .hx-scroll table{min-width:780px}
+.shift8 details .hx-scroll table{min-width:500px}
+.shift8 input[data-r]{padding:7px;border-radius:7px;border:1px solid #c5d6dc;width:116px;font:inherit}

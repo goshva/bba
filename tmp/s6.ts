@@ -1,0 +1,12 @@
+import {snapshot} from '../publisher/pack';
+const s=snapshot('data/bba.sqlite'),raw=JSON.stringify(s),gz=require('zlib').gzipSync(raw),hash=Bun.SHA256.hash(raw,'hex');
+let res=await fetch('http://127.0.0.1:8112/sync',{method:'POST',headers:{'Authorization':'Bearer o8Dxnp9cGt0DqTI47i1jdMku6EwSYpxwAM6DPaipP87Y','Content-Type':'application/gzip','X-Snapshot-SHA256':hash},body:gz});
+console.log('sync',res.status);
+const sid=(require('fs').readFileSync('tmp/ci.jar','utf8').match(/sid=([^;]+)/)||[])[1]||'';
+const j='sid='+sid;
+const sh=await (await fetch('http://127.0.0.1:8112/api/shops',{headers:{'Cookie':j}})).json();
+console.log('shops ok',sh.ok,'n',sh.shops?.length);
+const home=await (await fetch('http://127.0.0.1:8112/',{headers:{'Cookie':j}})).text();
+console.log('home:',home.includes('Доставка в вечерний пик')?'ДОСТАВКА (данные!)':'Копия базы (пусто)');
+const st=await (await fetch('http://127.0.0.1:8112/api/startup',{headers:{'Cookie':j}})).json();console.log('startup day',st.day,'ok',st.ok);
+const desk=await (await fetch('http://127.0.0.1:8112/desk15.js',{headers:{'Cookie':j}})).text();console.log('desk15.js',desk.slice(0,30));

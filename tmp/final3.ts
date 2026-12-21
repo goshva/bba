@@ -1,0 +1,21 @@
+import {snapshot} from '../publisher/pack';
+const s=snapshot('data/bba.sqlite'),raw=JSON.stringify(s),gz=require('zlib').gzipSync(raw),hash=Bun.SHA256.hash(raw,'hex');
+const sr=await fetch('http://127.0.0.1:8126/sync',{method:'POST',headers:{'Authorization':'Bearer o8Dxnp9cGt0DqTI47i1jdMku6EwSYpxwAM6DPaipP87Y','Content-Type':'application/gzip','X-Snapshot-SHA256':hash},body:gz});
+console.log('sync',sr.status);
+const cp=require('child_process');
+const run=(cmd:string)=>{try{return cp.execSync(cmd,{cwd:process.cwd()}).toString().trim()}catch{return 'ERR'}};
+const sid=run('grep -oE "sid=[a-f0-9]+" tmp/cjar | head -1');
+const j=sid?'Cookie: '+sid:'';
+const curl=(path:string)=>run('curl -s -b tmp/cjar "'+path+'"');
+// shops
+const sh=JSON.parse(curl('http://127.0.0.1:8126/api/shops'));console.log('shops ok',sh.ok,'n',sh.shops?.length);
+const home=curl('http://127.0.0.1:8126/');console.log('home:',home.includes('Доставка в вечерний пик')?'ДОСТАВКА (данные!)':'Копия базы (пусто)');
+const d15=curl('http://127.0.0.1:8126/desk15.js');console.log('desk15.js head',d15.slice(0,40));
+const st=JSON.parse(curl('http://127.0.0.1:8126/api/startup'));console.log('startup day',st.day,'ok',st.ok);
+const dg=JSON.parse(curl('http://127.0.0.1:8126/api/diagnostics?shop=7745&date=2026-12-20'));console.log('diag ok',dg.ok,'facts',dg.data?.dailyFacts?.length);
+const d12=curl('http://127.0.0.1:8126/dynamic12.js');console.log('dynamic12.js null?',d12==='window.BBA12=null;');
+console.log('superset POST',run('curl -s -X POST http://127.0.0.1:8126/api/superset -o /dev/null -w "%{http_code}"'));
+console.log('grid.html',run('curl -s -b tmp/cjar -o /dev/null -w "%{http_code}" http://127.0.0.1:8126/grid.html'));
+console.log('index.html',run('curl -s -b tmp/cjar -o /dev/null -w "%{http_code}" http://127.0.0.1:8126/index.html'));
+console.log('desk15 no cookie',run('curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8126/desk15.js'));
+console.log('sync noid',run('curl -s -X POST http://127.0.0.1:8126/sync -H "Content-Type: application/gzip" --data-binary @tmp/bundle-final.json.gz -o /dev/null -w "%{http_code}"'));

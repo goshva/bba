@@ -1,0 +1,10 @@
+import {snapshot} from '../publisher/pack';
+const s=snapshot('data/bba.sqlite'),raw=JSON.stringify(s),gz=require('zlib').gzipSync(raw),hash=Bun.SHA256.hash(raw,'hex');
+const res=await fetch('http://127.0.0.1:8134/sync',{method:'POST',headers:{'Authorization':'Bearer o8Dxnp9cGt0DqTI47i1jdMku6EwSYpxwAM6DPaipP87Y','Content-Type':'application/gzip','X-Snapshot-SHA256':hash},body:gz});
+console.log('sync',res.status);
+const lr=await fetch('http://127.0.0.1:8134/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'password=ZTkBwZtKfRbXXOpOSwbgMg=='});
+const sid=(lr.headers.get('set-cookie')||'').match(/sid=([^;]+)/)?.[1]||'';
+const sh=await (await fetch('http://127.0.0.1:8134/api/shops',{headers:{'Cookie':'sid='+sid}})).json();
+console.log('same-process shops ok',sh.ok,'n',sh.shops?.length);
+const h=await (await fetch('http://127.0.0.1:8134/',{headers:{'Cookie':'sid='+sid}})).text();
+console.log('home same-process:',h.includes('Доставка в вечерний пик')?'ДАННЫЕ':'пусто');

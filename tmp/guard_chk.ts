@@ -1,0 +1,13 @@
+import {snapshot,publish} from '../publisher/pack';
+const s=snapshot('data/bba.sqlite'),raw=JSON.stringify(s);
+const r=await publish('http://127.0.0.1:8273','o8Dxnp9cGt0DqTI47i1jdMku6EwSYpxwAM6DPaipP87Y',raw);
+console.log('publish updated',r.updated>0);
+const lr=await fetch('http://127.0.0.1:8273/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'password=ZTkBwZtKfRbXXOpOSwbgMg=='});
+const sid=(lr.headers.get('set-cookie')||'').match(/bba-sid=([^;]+)/)?.[1]||'';
+const j='bba-sid='+sid;
+const sh=await (await fetch('http://127.0.0.1:8273/api/shops',{headers:{'Cookie':j}})).json();
+console.log('shops ok',sh.ok,'n',sh.shops?.length,'first',sh.shops?.[0]?.shopNo,'|',JSON.stringify(sh).slice(0,80));
+const st=await (await fetch('http://127.0.0.1:8273/api/startup',{headers:{'Cookie':j}})).json();console.log('startup ok',st.ok,'day',st.day);
+const dg=await (await fetch('http://127.0.0.1:8273/api/diagnostics?shop=7745&date=2026-12-20',{headers:{'Cookie':j}})).json();console.log('diag ok',dg.ok,'facts',dg.data?.dailyFacts?.length);
+const hs=await (await fetch('http://127.0.0.1:8273/',{headers:{'Cookie':j}})).text();console.log('home:',hs.includes('Операционная диагностика')?'ЛОКАЛЬНЫЙ интерфейс':'НЕ локальный h1='+hs.match(/<h1[^>]*>[^<]+<\/h1>/)?.[0]);
+const d15=await (await fetch('http://127.0.0.1:8273/desk15.js',{headers:{'Cookie':j}})).text();console.log('desk15 bytes',d15.length,'null?',d15.includes('BBA15=null'),'head',d15.slice(0,30));
