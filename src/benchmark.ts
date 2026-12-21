@@ -39,8 +39,8 @@ export function matched(rows:Row[]){
 }
 
 // Inputs are validated courier groups for one service day.
-export function compareStores(rows:Row[]){
-  const refs=shops.filter(id=>id!==7745);
+export function compareStores(rows:Row[],pilotId=7745,refIds=shops){
+  const refs=refIds.filter(id=>id!==pilotId);
   const index=(shop:number)=>{
     const map=new Map<string,Row>();
     for(const r of rows.filter(x=>x.shopno===shop&&x.qty_orders_delivered>0)){
@@ -52,7 +52,7 @@ export function compareStores(rows:Row[]){
     }
     return map;
   };
-  const pilot=index(7745), baseline=totals(rows.filter(r=>r.shopno===7745))?.total??0;
+  const pilot=index(pilotId), baseline=totals(rows.filter(r=>r.shopno===pilotId))?.total??0;
   const sets=refs.map(shop=>({shop,data:index(shop)}));
   const keys=[...pilot.keys()];
   const usable=sets.filter(s=>keys.some(k=>s.data.has(k)));

@@ -22,6 +22,13 @@ export function observe(orders:Input[],t:number){
  }
  return rows.sort((a,b)=>a.id.localeCompare(b.id));
 }
+export function queueFrames(orders:Input[]){
+ return orders.length?ticks.map(t=>{
+   const waiting=observe(orders,t).filter(x=>x.ready!==null && x.start===null && x.end===null);
+   return {t,waiting:waiting.length,open:waiting.filter(x=>x.window<=t).length,
+     expired:waiting.filter(x=>x.due<t).length};
+ }):[];
+}
 type Row=ReturnType<typeof observe>[number];
 const travel=(r:Row)=>Math.ceil(2+4*r.km);
 export function train(orders:Input[]){

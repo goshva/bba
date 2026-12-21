@@ -49,6 +49,8 @@ async function showConnection(check=false){
   }finally{button.disabled=false}
 }
 const sections={
+  pilot:['Зоны пилота','Контуры доставки и расчётные микрозоны выбранной точки и эталонов.'],
+  consol:['Консолидация','Дневные показатели и доступные эталоны.'],
   grid:['Карта спроса · ДС 7745','Пилот Geoheat · 1 км² вокруг даркстора · 25 ячеек по 200 × 200 м'],
   overview:['Операционная диагностика','Дневные показатели из Superset 3035.'],
   benchmarks:['Эталоны','Доставленные заказы за выбранную дату.'],
@@ -57,13 +59,14 @@ const sections={
 };
 
 function navigate(view){
-  if(view==='grid'||location.hash==='#grid')history.replaceState(null,'',view==='grid'?'#grid':location.pathname+location.search);
+  if(['pilot','grid'].includes(view)||['#pilot','#grid'].includes(location.hash))history.replaceState(null,'',['pilot','grid'].includes(view)?'#'+view:location.pathname+location.search);
   for(const section of document.querySelectorAll('.view')) section.classList.toggle('visible',section.id==='view-'+view);
   for(const button of document.querySelectorAll('[data-view]')) button.classList.toggle('active',button.dataset.view===view);
   $('current-section').textContent=document.querySelector('[data-view="'+view+'"]').textContent;
   $('page-title').textContent=sections[view][0];
   $('page-description').textContent=sections[view][1];
-  document.querySelector('.filters').hidden=['imports','geoheat','grid'].includes(view);
+  document.querySelector('.filters').hidden=['imports','geoheat','grid','pilot'].includes(view);
+  if(view==='pilot') showPilot();
   if(view==='grid') showGrid();
   if(view==='geoheat') openGeoheat($('shop-select').value||'7745');
   if(view==='imports'){showAudit();showSpatial()}
@@ -72,6 +75,7 @@ function navigate(view){
 let revision=0;
 async function load(){
   const request=++revision;
+  $('consol-panel').hidden=true;
   $('daily-panel').hidden=true;
   $('daily-facts').replaceChildren();
   $('bench-cards').replaceChildren();
@@ -81,6 +85,7 @@ async function load(){
   try{
     const [a,b]=await Promise.all([api('/api/diagnostics?'+query),api('/api/benchmarks?'+query)]);
     if(request!==revision) return;
+    renderConsolidated(b.data,shop,date);
     const facts=a.data.dailyFacts.filter(f=>f.provenance==='SUPERSET_3035' && Number.isFinite(f.value));
     if(facts.length){
       $('daily-title').textContent='Точка '+shop+' · '+date.split('-').reverse().join('.');
@@ -113,5 +118,5 @@ async function boot(){
   showConnection();
 }
 boot();
-document.addEventListener('DOMContentLoaded',()=>{if(location.hash==='#grid')navigate('grid')});
-window.addEventListener('hashchange',()=>{if(location.hash==='#grid')navigate('grid')});
+document.addEventListener('DOMContentLoaded',()=>{if(['#pilot','#grid'].includes(location.hash))navigate(location.hash.slice(1))});
+window.addEventListener('hashchange',()=>{if(['#pilot','#grid'].includes(location.hash))navigate(location.hash.slice(1))});

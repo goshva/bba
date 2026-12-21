@@ -44,3 +44,18 @@ test('Geoheat preserves the last snapshot on authorization or geometry failure',
   expect(readGeoheat(db)).toEqual(before);
   db.close();
 });
+test('a user-selected shop has its own source filter and preserves the reference snapshot',async()=>{
+  const db=openDatabase(':memory:');
+  try{
+    await refreshGeoheat(db,config,transport([],[feature]));
+    const before=readGeoheat(db);
+    const calls:string[]=[];
+    const result=await refreshGeoheat(db,config,transport(calls,[feature]),async snapshot=>{
+      expect(snapshot.stores.map(s=>s.id)).toEqual(['1111']);
+      expect(snapshot.stores[0].zones).toEqual([]);
+    },10000,['1111']);
+    expect(result.ok).toBe(true);
+    expect(calls.slice(1).every(path=>path.endsWith('store_numbers=1111'))).toBe(true);
+    expect(readGeoheat(db)).toEqual(before);
+  }finally{db.close()}
+});

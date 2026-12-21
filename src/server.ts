@@ -1,8 +1,12 @@
+import {pilotHeat} from './pilot-heat';
+import {pilotState,startPilotSync,resumePilotSync} from './pilot-sync';
 import {start15,liveReport} from './live15';
 import {dispatch} from './dispatch';
 import {review} from './review';
 import {schedule} from './shifts';
 import {readSlots} from './slot-grid';
+import {queueFrames,type Input} from './desk15';
+import {saved} from './evidence';
 import {evidence} from './benchmark';
 import { resolve, extname } from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -105,6 +109,20 @@ export async function app(req:Request):Promise<Response>{
           ![10,15,20,30].includes(back)||(basis!=='sla'&&basis!=='average'))return json({ok:false,message:'Проверьте параметры расчёта'},400);
         return json({ok:true,plan:schedule(db,day,pool,back,basis)});
       }
+      if((pathname==='/api/pilot-store' && ['GET','POST'].includes(req.method))||(pathname==='/api/pilot-heat' && req.method==='POST')){
+        const shop=url.searchParams.get('shop')??'',day=url.searchParams.get('day')??'';
+        if(!/^[1-9]\d{0,7}$/.test(shop)||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)
+          return json({ok:false,message:'Проверьте номер точки и дату'},400);
+        if(pathname==='/api/pilot-heat')return json({ok:true,heat:await pilotHeat(db,shop,day,url.searchParams.get('mode')==='offline'?'offline':'orders')});
+        return json({ok:true,...(req.method==='POST'?startPilotSync(db,shop,day):pilotState(db,shop,day))});
+      }
+      if(pathname==='/api/pilot-queue' && req.method==='GET'){
+        const day=url.searchParams.get('day')??'';
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return json({ok:false,message:'Неверная дата'},400);
+        const orders:Input[]|undefined=saved(db,day,'input15')?.orders;
+        const frames=queueFrames(orders??[]);
+        return json({ok:true,day,frames});
+      }
       if(pathname==='/api/grid' && req.method==='GET'){
         const run=readGrid(db,url.searchParams.get('day')||undefined);
         if(!run)return json({ok:true,grid:null});
@@ -142,7 +160,11 @@ export async function app(req:Request):Promise<Response>{
         const shop=url.searchParams.get('shop')??'7745', date=url.searchParams.get('date')??yesterday();
         return json({ok:true,data:supersetDaily(db,shop,date)});
       }
-      if(req.method==='GET' && pathname==='/api/benchmarks'){
+      if(req.method==='GET' && pathname==='/api/consol'){
+        const shop=url.searchParams.get('shop')??'7745', date=url.searchParams.get('date')??yesterday();
+        return json({ok:true,data:benchmarkComparison(db,shop,date)});
+      }
+if(req.method==='GET' && pathname==='/api/benchmarks'){
         const shop=url.searchParams.get('shop')??'7745', date=url.searchParams.get('date')??yesterday();
         return json({ok:true,data:benchmarkComparison(db,shop,date)});
       }
@@ -160,7 +182,7 @@ export async function app(req:Request):Promise<Response>{
     }
     if(req.method!=='GET')return json({ok:false,code:'METHOD_NOT_ALLOWED'},405);
     const path=pathname==='/'?'index.html':pathname.replace(/^\//,'');
-    if(!['index.html','app.js','geoheat.js','audit.js','grid.js','style.css','hex.js','hex.css','shifts.js','shifts.css','review.js','dispatch.js','hybrid.js','hybrid.css','dynamic.html','dynamic12.js','dynamic.js','pools.html','pools13.js','pools.js','balance.html','balance14.js','balance.js','desk.html','desk15.js','desk.css','desk.js'].includes(path))return new Response('Not found',{status:404});
+    if(!['index.html','app.js','geoheat.js','audit.js','grid.js','pilot.js','style.css','hex.js','hex.css','shifts.js','shifts.css','review.js','dispatch.js','hybrid.js','hybrid.css','dynamic.html','dynamic12.js','dynamic.js','pools.html','pools13.js','pools.js','balance.html','balance14.js','balance.js','desk.html','desk15.js','desk.css','consolidated.js','zone-7745.svg','desk.js'].includes(path))return new Response('Not found',{status:404});
     const bytes=await readFile(resolve(WEB_ROOT,path));
     return new Response(bytes,{headers:{...headers,'Content-Type':contentTypes[extname(path)]??'application/octet-stream'}});
   }catch(e){return fail(e)}
@@ -169,6 +191,7 @@ export async function app(req:Request):Promise<Response>{
 if(import.meta.main){
   if(!Number.isSafeInteger(PORT)||PORT<1||PORT>65535)throw new Error('PORT invalid');
   Bun.serve({hostname:HOST,port:PORT,fetch:app,idleTimeout:90});
+  resumePilotSync(db);
   if(Bun.env.BBA_DESK15!=='off')start15(db);
   startup=syncYesterday(db).then(sync=>{
     if(sync.report) lastCheck={...sync.report,partial:sync.ids.length<5,checkedAt:Date.now()};

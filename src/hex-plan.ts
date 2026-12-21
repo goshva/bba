@@ -20,10 +20,10 @@ export function scenario(n:number,cycle:number,pool=5){
  const trips=Math.ceil(n/pool);
  return {trips,staff:Math.ceil(trips/Math.floor(120/cycle))};
 }
-export function partition(cells:{n:number|null,profile:number[],cycle:number,x:number,y:number}[],edges:number[][]){
+export function partition(cells:{n:number|null,profile:number[],cycle:number,x:number,y:number}[],edges:number[][],trials=64){
  const all=cells.map((_,i)=>i);
- const total=sum(cells.map(c=>c.n??0)),k=Math.max(1,Math.round(total/210));
- if(!total||k>cells.length||!connected(all,edges))throw Error('Disconnected geography or no demand');
+ const total=sum(cells.map(c=>c.n??0)),k=Math.max(1,Math.min(cells.length,Math.round(total/210)));
+ if(!total||!connected(all,edges))throw Error('Disconnected geography or no demand');
  const target=total/k;
  function cost(g:number[]){
    const points=g.map(i=>cells[i]);
@@ -40,7 +40,7 @@ export function partition(cells:{n:number|null,profile:number[],cycle:number,x:n
  let seed=7745;
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  let best:number[][]=[],min=Infinity;
- for(let trial=0;trial<64;trial++){
+ for(let trial=0;trial<trials;trial++){
   let groups=all.map(i=>[i]);
   while(groups.length>k){
    const owner:number[]=[];
@@ -80,19 +80,21 @@ export function partition(cells:{n:number|null,profile:number[],cycle:number,x:n
  }
  return best.map(g=>g.sort((a,b)=>a-b)).sort((a,b)=>a[0]-b[0]);
 }
-export function build(db:Database,day:string){
- const scope=read(db,'scope/'+day),pilot=scope.pilot;
+export function build(db:Database,day:string,prefix=''){
+ const scope=read(db,prefix+'scope/'+day),pilot=scope.pilot;
  const {shape,cells}=geometry(pilot);
- if(shape.length!==1)throw Error('Multiple components');
- const daily=(p:Poly)=>read(db,metricKey(day,p));
- const slots=(p:Poly)=>indices.map(i=>read(db,metricKey(day,p,i*2)));
- const control=daily(shape[0]).n;
- const profiles=[...pilot.zones.filter((z:any)=>z.minutes<60).flatMap((z:any)=>z.polygons.map((poly:Poly)=>({poly,minutes:z.minutes}))),{poly:shape[0],minutes:60}].map(s=>{
+
+ const daily=(p:Poly)=>read(db,prefix+metricKey(day,p));
+ const slots=(p:Poly)=>indices.map(i=>read(db,prefix+metricKey(day,p,i*2)));
+ const measured=shape.map(p=>daily(p)?.n);
+ if(measured.some(n=>!Number.isSafeInteger(n)||n<0)||!sum(measured))throw Error('Missing daily control');
+ const control=sum(measured);
+ const profiles=[...pilot.zones.filter((z:any)=>z.minutes<60).flatMap((z:any)=>z.polygons.map((poly:Poly)=>({poly,minutes:z.minutes}))),...shape.map(poly=>({poly,minutes:60}))].map(s=>{
    const data=slots(s.poly);
    if(data.some(r=>!r))throw Error('Incomplete profile');
    const n=data.map(x=>x.n??0),total=sum(n);
-   if(!total||s.minutes===60&&total!==control)throw Error('Bad profile');
-   return {...s,profile:n.map(v=>v/total)};
+   if(s.minutes===60&&total!==(daily(s.poly)?.n??0))throw Error('Bad profile');
+   return {...s,profile:n.map(v=>total?v/total:0)};
  });
  const points=cells.map(c=>{
    const m=daily(c.poly);
@@ -106,7 +108,17 @@ export function build(db:Database,day:string){
  console.log('Daily',control,observed,'measured',points.filter(c=>c.n!==null).length,'max',Math.max(...points.map(c=>c.n??0)));
  if(observed!==control)throw Error('Daily mismatch');
  const edges=points.map((a,i)=>points.flatMap((b,j)=>i!==j&&h3.areNeighborCells(a.h3,b.h3)&&pc.union(a.poly,b.poly).length===1?[j]:[]));
- const parts=partition(points,edges);
+ const remaining=new Set(points.map((_,i)=>i));
+ const parts:number[][]=[];
+ while(remaining.size){
+   const group=new Set([remaining.values().next().value!]);
+   for(const i of group){remaining.delete(i);for(const j of edges[i])group.add(j)}
+   const ids=[...group].sort((a,b)=>a-b);
+   if(ids.length===points.length){parts.push(...partition(points,edges));break}
+   const local=ids.map(i=>edges[i].map(j=>ids.indexOf(j)));
+   if(ids.some(i=>(points[i].n??0)>0))parts.push(...partition(ids.map(i=>points[i]),local).map(g=>g.map(j=>ids[j])));
+   else parts.push(ids);
+ }
  const zones=parts.map((g,i)=>{
   const polygons=g.map(j=>points[j].poly);
   const merged=pc.union(polygons[0],...polygons.slice(1));
@@ -126,25 +138,30 @@ export function reconcile(totals:number[],matrix:(number|null)[][],control:numbe
  sum(row.map(n=>n??0))!==totals[i]))return false;
  return control.every((v,h)=>Number.isSafeInteger(v)&&sum(matrix.map(row=>row[h]??0))===v);
 }
-export function finalize(db:Database,plan:ReturnType<typeof build>){
+export function finalize(db:Database,plan:ReturnType<typeof build>,prefix=''){
  const day=plan.day;
  function slots(poly:Poly){
    return indices.map(i=>{
-     const x=read(db,metricKey(day,poly,i*2));
+     const x=read(db,prefix+metricKey(day,poly,i*2));
      if(!x)throw Error('Missing slot');
      return x.n;
    });
  }
- const matrix=plan.zones.map(z=>slots(z.poly)),control=slots(plan.shape[0]);
+ const matrix=plan.zones.map(z=>slots(z.poly)),components=plan.shape.map(slots);
+ const control=indices.map(i=>sum(components.map(hours=>hours[i]??0)));
  if(!reconcile(plan.zones.map(z=>z.n),matrix,control))throw Error('Zones do not reconcile');
  const zones=plan.zones.map((z,i)=>{
    const peak=Math.max(...matrix[i].map(n=>n??0));
-   return {...z,slots:matrix[i],peak,peakHour:2*matrix[i].indexOf(peak),planned:Math.ceil(z.n/47.5)};
+   const slotMinutes=indices.map(h=>{
+     const measurement=read(db,prefix+metricKey(day,z.poly,h*2));
+     return measurement?.n>0 && Number.isFinite(measurement.minutes)?measurement.minutes:null;
+   });
+   return {...z,slots:matrix[i],slotMinutes,peak,peakHour:2*matrix[i].indexOf(peak),planned:Math.ceil(z.n/47.5)};
  });
- const r=readGrid(db,day);
+ const r=prefix?null:readGrid(db,day);
  const comparisons=r?evidence(db,r)?.comparisons.map(({shop,pair,common})=>({shop,pair,common})):[];
- const result={...plan,zones,slots:control,comparisons,area:area(plan.shape[0])};
- save(db,'result/'+day,result);
+ const result={...plan,zones,slots:control,comparisons,area:sum(plan.shape.map(area))};
+ save(db,prefix+'result/'+day,result);
  console.log('Verified',day,control,zones.map(z=>[z.id,z.n,z.peak,z.peakHour]));
  return result;
 }

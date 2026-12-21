@@ -28,3 +28,9 @@ test('comparison omits a missing match and unobserved hours',async()=>{
   expect(html).not.toContain('NaN');
   expect(html).not.toContain('51,45');
 });
+test('comparison uses the selected pilot volume and excludes the pilot from references',async()=>{
+  const {compareStores}=await import('../src/benchmark');
+  const results=compareStores([row(9580,12,10,2),row(6028,12,20,1),row(7745,12,90,6)],9580,[6028,9580]);
+  expect(results.map(x=>x.shop)).toEqual([6028]);
+  expect(results[0].pair).toMatchObject({volume:10,observed:20,pilot:20,adjusted:5});
+});

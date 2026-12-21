@@ -7,6 +7,7 @@
   <title>BBA · DarkStore Operations</title>
   <link rel="stylesheet" href="/style.css"/>
   <script src="/app.js" defer></script>
+  <script src="/consolidated.js" defer></script>
   <script src="/geoheat.js" defer></script>
   <script src="/audit.js" defer></script>
   <link rel="stylesheet" href="/hex.css"/>
@@ -18,6 +19,7 @@
   <link rel="stylesheet" href="/hybrid.css"/>
   <script src="/hybrid.js" defer></script>
   <script src="/grid.js" defer></script>
+  <script src="/pilot.js" defer></script>
 </head>
 <body>
   <div class="layout">
@@ -26,7 +28,9 @@
       <div class="section-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
       <nav class="nav">
         <button class="nav-item active" data-view="overview"><span>▤</span> Диагностика</button>
+        <button class="nav-item" data-view="pilot"><span>▧</span> Зоны пилота</button>
         <button class="nav-item" data-view="benchmarks"><span>▥</span> Эталоны</button>
+        <button class="nav-item" data-view="consol"><span>◰</span> Консолидация</button>
         <button class="nav-item" data-view="geoheat" aria-label="Карта Geoheat"><span>◎</span> Карта Geoheat</button>
         <button class="nav-item" data-view="grid" aria-label="Карта спроса"><span>▦</span> Карта спроса</button>
         <button class="nav-item" data-view="imports"><span>↥</span> Источники данных</button>
@@ -48,10 +52,17 @@
           <div class="filters"><label>Точка <select id="shop-select"></select></label><label>Дата <input id="date-input" type="date" /></label><button class="btn primary" id="reload">↻ Обновить</button></div>
         </section>
 
+        <section id="view-pilot" class="view"><article id="pilot-content" class="card" aria-live="polite"></article></section>
         <section id="view-overview" class="view visible">
           <article class="card" id="daily-panel" hidden>
             <div class="card-header"><h2 id="daily-title"></h2><button class="link" data-goto="imports">Superset 3035 →</button></div>
             <div id="daily-facts" class="facts-grid"></div>
+          </article>
+        </section>
+        <section id="view-consol" class="view">
+          <article class="card" id="consol-panel" hidden>
+            <div class="card-header"><h2 id="consol-title">Консолидация</h2><button class="link" data-goto="imports">Superset 3035 →</button></div>
+            <div id="consol-body"></div>
           </article>
         </section>
         <section id="view-benchmarks" class="view">

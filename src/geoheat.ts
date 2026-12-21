@@ -11,12 +11,12 @@ const point=(p:any):p is Point=>Array.isArray(p)&&p.length===2&&p.every(Number.i
   && Math.abs(p[0])<=180 && Math.abs(p[1])<=90;
 const label=(s:unknown)=>typeof s==='string'?s.trim().slice(0,200):'';
 
-function normalize(details:any,zones:any):Store[]{
+function normalize(details:any,zones:any,selected=ids):Store[]{
   if(!Array.isArray(details?.stores)||zones?.type!=='FeatureCollection'||!Array.isArray(zones.features)) throw Error();
   const stores=new Map<string,Store>();
   for(const s of details.stores){
     const id=String(s.store_id);
-    if(!ids.includes(id)) continue;
+    if(!selected.includes(id)) continue;
     if(stores.has(id)||!point(s.coordinates)) throw Error();
     stores.set(id,{id,name:label(s.store_name),type:label(s.type),address:label(s.address),point:s.coordinates,zones:[]});
   }
@@ -31,7 +31,7 @@ function normalize(details:any,zones:any):Store[]{
       p.every(r=>Array.isArray(r)&&r.length>=4&&r.every(point)))) throw Error();
     store.zones.push({minutes:Number(match[1]),polygons});
   }
-  return ids.flatMap(id=>stores.get(id)??[]);
+  return selected.flatMap(id=>stores.get(id)??[]);
 }
 
 export function readGeoheat(db:Database):Snapshot|null{
@@ -43,7 +43,7 @@ export type PolygonCheck=(stage:string,body:{from:string,to:string,store_ids:str
   polygon:{type:'Polygon',coordinates:Point[][]}})=>Promise<any>;
 export type AuditLayers=(snapshot:Snapshot,get:(stage:string,path:string)=>Promise<any>,polygon?:PolygonCheck)=>Promise<void>;
 export async function refreshGeoheat(db:Database,env:Record<string,string|undefined>=Bun.env,
-  send:(url:string,options:RequestInit)=>Promise<Response>=fetch,audit?:AuditLayers,timeoutMs=audit?70000:40000){
+  send:(url:string,options:RequestInit)=>Promise<Response>=fetch,audit?:AuditLayers,timeoutMs=audit?70000:40000,selected=ids){
   const http:Record<string,number>={};
   let stage='config';
   try{
@@ -62,13 +62,13 @@ export async function refreshGeoheat(db:Database,env:Record<string,string|undefi
     if(typeof token!=='string'||!token||/[;\s]/.test(token)) throw Error();
     headers.set('Cookie','accessToken='+token);
     headers.set('Authorization','Bearer '+token);
-    const filter='?store_numbers='+ids.join(',');
+    const filter='?store_numbers='+selected.join(',');
     const details=await request('stores','/api/v1/stores/details'+filter);
     const zones=await request('zones','/api/v1/delivery-zones'+filter);
     stage='schema';
-    const snapshot={updatedAt:Date.now(),stores:normalize(details,zones)};
+    const snapshot={updatedAt:Date.now(),stores:normalize(details,zones,selected)};
     stage='sqlite';
-    db.query('INSERT OR REPLACE INTO geoheat_cache(id,snapshot) VALUES(1,?)').run(JSON.stringify(snapshot));
+    if(selected===ids)db.query('INSERT OR REPLACE INTO geoheat_cache(id,snapshot) VALUES(1,?)').run(JSON.stringify(snapshot));
     if(audit) await audit(snapshot,(stage,path)=>request(stage,path),
       (stage,body)=>request(stage,'/api/v1/stores/polygon-metrics',JSON.stringify(body)));
     return {ok:true,stage:'ready',http};

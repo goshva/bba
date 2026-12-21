@@ -4,18 +4,18 @@ import {saved} from './evidence';
 import {dates} from './source14';
 import type {Database} from 'bun:sqlite';
 export const train15='2026-12-10';
-export async function fetchPilot(day:string){
+export async function fetchPilot(day:string,shop=7745){
  if(!/^\d{4}-\d\d-\d\d$/.test(day))throw Error('date');
  let output:any;
- const r=await probe(Bun.env,async(u,o)=>fetch(u,{...o,signal:AbortSignal.timeout(30000)}),false,{day,ids:[7745],save(){}},async(d,c)=>{
-  const b=query(day,['qty_orders_delivered','qty_not_in_slot_above_all'],[7745]);
+ const r=await probe(Bun.env,async(u,o)=>fetch(u,{...o,signal:AbortSignal.timeout(30000)}),false,{day,ids:[shop],save(){}},async(d,c)=>{
+  const b=query(day,['qty_orders_delivered','qty_not_in_slot_above_all'],[shop]);
   b.force=true;
   const q=b.queries[0];
   q.columns.push('id_general','id_order','date_order','date_collected','date_delivery_start','date_supply','date_supply_until','date_delivered','date_status','date_update','status_name','order_distance','sla_delivery_time_all','is_express','id_courier','time_supply','slots','sla_order_time');
   q.filters.push({col:'delivery_type_group',op:'IN',val:['Курьеры']});
   q.row_limit=6000;
   const a=(await c('desk15',b)).result[0];
-  if(a.error||!a.data?.length||a.data.length>=6000||a.data.some((x:any)=>x.shopno!==7745))throw Error('Incomplete data');
+  if(a.error||!a.data?.length||a.data.length>=6000||a.data.some((x:any)=>Number(x.shopno)!==shop))throw Error('Incomplete data');
   output=normalize(day,a.data);
  });
  if(!r.ok||!output)throw Error('Superset '+r.stage+' '+JSON.stringify(r.http));
